@@ -1,0 +1,428 @@
+# MiruDex — Build Plan
+
+A local-only TV/movie tracker for Android. Watchloom's core tracking + search + detail pages,
+TabiKado's structure and performance. No Firebase, no accounts, no Cloud Functions, no web app.
+All user data lives in Room on the phone; TMDB is the only network dependency. Open source on
+GitHub under the MIT licence.
+
+- Project root: `D:\Projects\MiruDex` (new repo)
+- Package: `app.mirudex` (debug: `app.mirudex.debug`)
+- Android only, `minSdk 26`, `targetSdk`/`compileSdk 36`
+- Licence: **MIT**, copyright © 2026 Christopher Albuquerque
+- Status: batch 0 (scaffold, theme engine, shell) built 2026-12-01; batch 1 next.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Name | **MiruDex**, package `app.mirudex`, repo `MiruDex` |
+| Licence | **MIT**, public GitHub repo, README + screenshots + build steps like Watchloom |
+| Firebase | None. No Auth, Firestore, Functions, FCM, App Check, analytics, crash reporting. |
+| Accounts | None. Single local profile. No sign-in. |
+| Layout | One Home page (TabiKado-style single activity + hand-rolled screen stack). No bottom tabs. Pushed Detail and Settings screens. |
+| Top bar | Wordmark left, search pill **centre**, settings gear right. |
+| Theme | **Dark only**. Theme + accent are runtime state: changing an accent in Settings recolours the app **instantly**, no Activity recreate, no restart. Light/system can be added later without re-plumbing. |
+| Gestures | **No swipe actions.** Buttons and detail actions only. |
+| Rewatch | **Not implemented now.** Schema stays rewatch-friendly so it can be added without migration pain. |
+| Backup & Restore | **Not built yet.** Settings shows a real "Backup & Restore" card with disabled placeholder rows. Implemented in a later batch. |
+| Notifications | **Not built.** Settings shows a "Notifications" card with a disabled placeholder. |
+| Lists | Schema exists from batch 2; UI is a later batch. |
+| Import | Watchloom export first (then TV Time GDPR) in the Backup & Restore batch. |
+| Google Drive | Deferred with Backup & Restore. Preferred approach: SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
+| TMDB key | User-supplied in Settings. Dev key for local testing is a **v3 api key** at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt`. Never commit it, never hardcode it in release, never echo it. |
+| Distribution | Sideloaded debug/release APK over wireless ADB. No Play Store. |
+
+## Scope
+
+### Now (batches 0–4)
+- Home page with rails, hero, search, detail, add/remove watchlist, mark watched, undo.
+- Local Room catalog for tracked titles so the app works offline after the first fetch.
+- TMDB key management, search, trending, discover rows, where-to-watch, cast.
+- Simple episode tracking: watched/unwatched, next episode, mark season, mark all before.
+- Settings: appearance (accent), TMDB key, data/storage info, About with TMDB attribution, plus the
+  disabled Backup & Restore and Notifications cards.
+- Stats: episodes, hours, shows, movies, last 7 days.
+
+### Later
+- Backup & Restore: versioned JSON, SAF export/import, Google Drive folder, automatic backups,
+  Watchloom import, CSV export.
+- Custom Lists UI.
+- Rewatch (optional), local airing reminders, calendar view, light theme.
+- Baseline profile + macrobenchmark, release CI, in-app updater (optional).
+
+### Never
+Firebase anything, social features, comments, server recommendations, web app, iOS, multi-user,
+push notifications.
+
+## Architecture
+
+```
+:app            Compose UI, screen stack, AppContainer, settings, WorkManager (backup later)
+:core:model     Pure Kotlin/JVM: enums, models, next-episode rules (unit-tested)
+:core:data      Room, DataStore, repositories, stats queries, backup JSON later
+:core:tmdb      OkHttp + kotlinx.serialization client, DTOs, throttling, TTL cache policy
+:core:ui        Theme engine, poster cards, rails, episode rows, shared components
+```
+
+- **Write every file from scratch.** TabiKado is GPLv3; MiruDex is MIT, so its source, theme,
+  backup code and scripts must not be copied verbatim. Follow the patterns, not the files.
+- DI: hand-written `AppContainer` in `MiruDexApp` (small app, no Hilt).
+- State: `ViewModel` + `StateFlow`, `collectAsStateWithLifecycle`.
+- Navigation: TabiKado's `mutableStateListOf<Screen>` stack in `MiruDexRoot` with `AnimatedContent`,
+  back handler, and `Home → Detail / Settings / Stats / About`. No Compose Navigation graph.
+- Serialization: kotlinx.serialization. JSON only.
+- HTTP: OkHttp + kotlinx.serialization. No Retrofit, no Ktor. One `TmdbClient` from `AppContainer`.
+- Images: **Coil 3** (`coil-compose`, OkHttp network layer), memory + disk cache, sized requests.
+- No Paging 3. Search uses hand-rolled load-more (20 results/page); local lists use Room `Flow` +
+  `LIMIT`.
+
+### Version catalog (pin latest stable at scaffold time)
+
+```
+kotlin 2.3.21, AGP 8.13.2, KSP 2.3.13, Compose BOM 2026.05.01
+core-ktx 1.17.0, activity-compose 1.12.4, lifecycle 2.10.0
+room 2.8.4, datastore 1.2.1, work 2.11.2 (backup later)
+coroutines 1.10.2, serialization-json 1.9.0
+okhttp, coil3, core-splashscreen, profileinstaller
+junit4, okhttp mockwebserver, room-testing, kotlinx-coroutines-test
+```
+
+Check Maven Central; do not guess patch versions. Keep `kotlin.compiler.execution.strategy=in-process`
+and the 4 GB Gradle JVM args (Windows jar locks).
+
+## Theme engine (instant, dark-only today)
+
+The one part that must be right on day one.
+
+- `MiruThemePrefs(val dark: Boolean = true, val accent: AccentPref = Crimson, val customAccent: Long)`
+  in DataStore, exposed as `StateFlow<MiruThemePrefs>`.
+- `MiruTheme(prefs) { ... }` builds the palette with `remember(prefs)`, provides `LocalMiruColors` +
+  `MaterialTheme(colorScheme)`. Accent change → recomposition only.
+- **Never** use `AppCompatDelegate.setDefaultNightMode` or `Activity.recreate()` for theme changes.
+- Edge-to-edge: transparent system bars, light icons from Compose via `WindowInsetsControllerCompat`
+  in a `SideEffect` when the palette changes. Background drawn by Compose.
+- One XML theme `Theme.MiruDex`: black `windowBackground`, no action bar, only to avoid a white
+  splash flash. Splash screen API with the icon on black.
+- `AccentPref`: Crimson (default `0xFFE50914`), Blue, Violet, Green, Amber, Pink, Graphite, Custom
+  (hue slider). Dark-only now; `dark` stays in the prefs so a future light palette is one function.
+- Components read colours only from `LocalMiruColors` (`page`, `surface`, `raised`, `text`,
+  `textSecondary`, `accent`, `positive`, `negative`, `divider`, `scrim`). No hardcoded colours.
+
+```
+dark: page #0A0A0A, surface #141414, raised #1F1F1F, text #FFFFFF,
+      textSecondary #A3A3A3, divider #262626, positive #46D369, negative #E5484D,
+      scrim black 0.55, accent = chosen
+```
+
+No backdrop blur / glass. Gradients and scrims only. That is what keeps 120 Hz scrolling cheap.
+
+## Data model (Room, schema version 1)
+
+Always key by `(mediaType, tmdbId)` — TMDB TV and movie ID spaces collide. Use a single `MediaType`
+enum everywhere.
+
+```
+title            PK (mediaType, tmdbId)
+                 title, originalTitle, posterPath, backdropPath, logoPath, overview,
+                 year, releaseDate, showStatus, totalSeasons, runtimeMinutes, genres,
+                 lastFetchedAt, lastAccessedAt
+
+season           PK (mediaType, tmdbId, seasonNumber)
+                 name, overview, posterPath, episodeCount, airDate, lastFetchedAt
+
+episode          PK (mediaType, tmdbId, seasonNumber, episodeNumber)
+                 title, overview, airDate (ISO date), runtimeMinutes, stillPath, episodeType
+
+tracked          PK (mediaType, tmdbId)
+                 status, addedAt, lastWatchedAt,
+                 nextSeason, nextEpisode, nextAirDate      -- denormalised cache
+                 -- future: rewatchCount (add via migration when rewatch lands)
+
+watched_episode  PK (mediaType, tmdbId, seasonNumber, episodeNumber)  watchedAt
+
+watched_movie    PK (mediaType, tmdbId)  watchedAt
+
+watch_event      PK id, (mediaType, tmdbId, seasonNumber?, episodeNumber?, watchedAt)
+                 append-only; Recently Watched + weekly stats + streak
+
+list             PK id, name, color, sortIndex, createdAt          -- schema now, UI later
+list_item        PK (listId, mediaType, tmdbId), addedAt, sortIndex
+```
+
+Indices: `tracked(status, lastWatchedAt)`, `tracked(nextAirDate)`, `episode(airDate)`,
+`watch_event(watchedAt)`, `watched_episode(tmdbId)`, `list_item(listId, sortIndex)`.
+
+Rules:
+
+- `watched_episode` + `episode`/`title` rows are the source of truth; `tracked.next*` is a cache
+  written in the **same transaction**.
+- Season 0 (specials) never participates in next-episode ordering; it is listed under "Specials" in
+  detail but excluded from progress.
+- Every mark inserts a `watch_event`; every unmark deletes the newest matching event.
+- Deleting a title cascades to seasons, episodes, watched rows, events and list items.
+- Room `AutoMigration` + `exportSchema = true` (schemas checked into the repo).
+
+### Status enum
+
+Four statuses now: `WATCHING`, `PLAN_TO_WATCH`, `PAUSED`, `COMPLETED`. Rewatch states are not
+modelled until rewatch is built (a future enum addition, no schema change needed).
+
+### Next-episode engine (`:core:model`, pure Kotlin)
+
+Deliberately simple and derived, not a state machine:
+
+- `order` = all episodes sorted `(season, episode)`, excluding season 0.
+- `nextEpisode(order, watchedSet, today)` = the first episode that has aired and is not in
+  `watchedSet`. Marking any episode, marking a season or "mark all before" all end by recomputing
+  this. There is no pointer drift by construction.
+- Status transitions: added → `PLAN_TO_WATCH`; any mark → `WATCHING`; no aired unwatched episodes →
+  `COMPLETED`; manual pause/resume; a new episode airing on a completed show puts it back to
+  `WATCHING` with that episode as next.
+- "Mark season watched" = mark every aired episode of the season still unwatched, then recompute.
+- "Mark all before this episode" = mark every aired earlier episode, then recompute. Confirm with a
+  "You're skipping N episodes" dialog when that would skip any.
+- Unmark = delete the watched row + newest event, then recompute; a completed show becomes
+  `WATCHING` again.
+- Movies: `watched_movie` row; no pointer.
+- Unit tests: linear watch, gaps, marking ahead, season mark, mark-all-before dialog count,
+  unmark/completed reversal, specials excluded, future episodes ignored, timezone-local "today".
+
+## TMDB integration
+
+- Accept **both** key styles: 32-char v3 key → `?api_key=…`; anything starting `eyJ` (v4 JWT) →
+  `Authorization: Bearer …`. The dev key in use is v3.
+- `/configuration` on save/start validates the key and supplies `images.secure_base_url` + sizes.
+  Cache the image base in DataStore; never hardcode `image.tmdb.org`.
+- Endpoints:
+  - `/search/multi`, `/search/tv`, `/search/movie`
+  - `/trending/all/week`, `/trending/tv/day`
+  - `/discover/tv`, `/discover/movie` (popular / top rated / upcoming / on the air)
+  - `/tv/{id}`, `/movie/{id}` with `append_to_response=credits,images,external_ids,watch/providers`
+    and `include_image_language=en,null`
+  - `/tv/{id}/season/{n}`
+  - `/genre/tv/list`, `/genre/movie/list`
+  - `/tv/{id}/recommendations`, `/movie/{id}/recommendations` (later row)
+- Region: Settings `watchRegion`, default `Locale.getDefault().country` if supported, else `US`.
+  Language: `en-US` default, stored; changing it re-fetches tracked metadata.
+- Rate limiting: 4 concurrent, ~250 ms spacing, exponential backoff on 429/5xx, honour `Retry-After`.
+- Caching (TMDB terms cap cached data at **6 months**):
+  - Search/trending/discover: memory only, 15 minutes.
+  - Opened but untracked title: 7 days, then evictable.
+  - Tracked title: revalidate detail every 30 days; refresh seasons every 24 h only while the show
+    is returning and the last known episode has aired; ended shows never.
+  - No TMDB-derived row older than 180 days is displayed without a refresh attempt.
+  - User data is never purged.
+- Key storage: Keystore-encrypted value (AES/GCM) in DataStore; excluded from any future backup.
+  Never logged; never put request URLs in logs (v3 keys travel in the URL).
+- Dev convenience: `local.properties` (git-ignored) may hold `tmdb.devKey=…`; the **debug** build
+  reads it into `BuildConfig.TMDB_DEV_KEY` and prefills Settings when no stored key exists. Release
+  builds must not define the field. Source of the current dev key:
+  `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt` (do not copy the value into source,
+  docs, tests, screenshots or commits).
+- Attribution: TMDB logo + "This product uses the TMDB API but is not endorsed or certified by TMDB."
+  in About and Settings → TMDB. Also in `README.md`.
+
+## Screens
+
+### Home (single page)
+
+```
+[MiruDex mark]   [ 🔍  Search shows and movies… ]   [gear]
+```
+
+- Search pill centred, takes the remaining width. Tapping expands a full-screen search surface
+  (same pill at top, keyboard focused), not a new activity.
+- `LazyColumn` of rails with `contentType` per rail:
+  1. Hero: most recent in-progress title — full-bleed backdrop, gradient scrim, title logo (fallback
+     to text), `S3 E4 · Episode title`, progress bar, primary check button.
+  2. **Continue Watching** — 16:9 landscape cards, progress, episode chip, "mark next" button.
+  3. **Up Next** — aired next episodes, sorted by air date, day chip.
+  4. **My Watchlist** — 2:3 posters, horizontal.
+  5. **Airing This Week** — if data exists.
+  6. **Trending Now** / **New & Popular** — network rows; skeleton while loading, hidden offline.
+  7. **Recently Watched** — from `watch_event`.
+- Empty states: no key → "Add your TMDB key" card → Settings; no titles → "Find something to watch"
+  with trending; offline with cache → local rails only, small offline chip.
+- Watchlist sort/filter sheet: recently watched, date added, alphabetical; All/TV/Movies; status.
+
+### Search surface
+
+Recent searches (local, capped 10), trending, genre chips when empty. 300 ms debounce,
+`collectLatest` cancels in-flight calls, 2-column poster grid, load-more, clear button, no-results
+and offline states. Results show poster, title, year, TV/Movie badge, tracked checkmark, and a
+quick "＋" to add without opening detail.
+
+### Detail
+
+Pushed screen. Full-bleed backdrop + gradient, back button, title logo or text, metadata row
+(year · seasons/runtime · rating), primary action ("Mark S1 E1 watched" / "Mark watched"), watchlist
+toggle, overflow (mark season, mark all before, remove, refresh metadata). Overview, genre pills,
+cast, where-to-watch. Seasons dropdown + episode list: still, number, title, runtime, air date,
+watched check. Long-press an episode → mark through here. Movies: runtime, release date, director,
+cast.
+
+### Settings
+
+Pushed, grouped cards:
+
+1. **TMDB** — key (masked, show/hide, Test), get-a-key link, language, region, attribution.
+2. **Appearance** — accent swatches + hue slider, applied immediately, with a live preview card.
+3. **Backup & Restore** — card present, rows disabled, "Coming soon" chip: Export backup, Import
+   backup, Backup folder, Automatic backup, Last backup.
+4. **Notifications** — card present, disabled: "New episode reminders".
+5. **Data** — cache size, clear image cache, clear cached metadata, clear all data (destructive
+   confirm).
+6. **Stats** — push a Stats screen.
+7. **About** — version, MIT licence, TMDB attribution + logo, open-source licences, "All your data
+   stays on this phone. MiruDex has no accounts and talks only to TMDB."
+
+### Stats
+
+Episodes watched, movies watched, total hours, shows tracking, episodes this week, 7-day bar chart
+from `watch_event`. One screen, Canvas bars, no chart library.
+
+## Backup & Restore (designed now, built later)
+
+Documented so the schema and format do not need rework. Not implemented until asked.
+
+- `BackupEnvelope` JSON: `format: "mirudex-backup"`, `formatVersion: 1`, `appVersion`,
+  `exportedAt`, `settings` (no TMDB key, no folder URI), `titles`, `seasons`, `episodes`,
+  `tracked`, `watchedEpisodes`, `watchedMovies`, `watchEvents`, `lists`.
+- Manual file `mirudex-backup-YYYYMMDD.json` via `CreateDocument`/`OpenDocument`.
+- Auto file `mirudex-auto-YYYYMMDD-HHmm.json` into a persisted SAF tree URI (a Google Drive folder
+  appears in the system picker). WorkManager periodic job, network constraint, keep N (default 10),
+  prune only our prefix.
+- Restore: list `mirudex-*.json` in the tree, newest first; preview summary (titles, episodes, lists,
+  exported date, app version); Merge (default) or Replace.
+- Watchloom import: map by exact `(mediaType, tmdbId)`, keep statuses + watched state + lists; fall
+  back to title + year search when an ID is missing.
+- Never include the TMDB key or SAF permission URIs.
+
+## Open source (GitHub, MIT)
+
+- `LICENSE` — MIT, "Copyright (c) 2026 Christopher Albuquerque".
+- `README.md` — what it is, screenshots, features, "bring your own TMDB key", build steps
+  (`gradlew assembleDebug`), privacy note, TMDB attribution/disclaimer, licence.
+- `.github/workflows/android.yml` — `./gradlew test :app:assembleDebug` on push/PR. No secrets in
+  the workflow; the TMDB key is entered at runtime, never in CI.
+- `.gitignore` — `local.properties`, `keystore/`, `build/`, `.gradle/`, `.shot*/`, `.idea/`,
+  `*.iml`, `captures/`.
+- Dependencies must stay MIT/Apache-2.0 compatible (AndroidX, Compose, OkHttp, Coil, kotlinx).
+- Commits use the repository's configured author identity and the project's own voice; keep
+  messages, PRs, issues and releases first-person and free of tooling footers.
+- Optional later: `gitleaks` CI step to catch a pasted key.
+
+## Offline and performance
+
+- Startup paints from Room; no network on the cold-start path.
+- Only search/trending need the network; everything else reads Room.
+- One `@Transaction` query for Home rails; `LIMIT` on every rail; no full-table scans.
+- `@Immutable` models, stable keys, `contentType`, no lambdas allocated in rows; gradients via
+  `drawWithCache`; Coil requests sized to the card (e.g. `size(240, 360)`), never full-res.
+- `profileinstaller` for baseline profiles; later a macrobenchmark module. Verify with
+  `adb shell dumpsys gfxinfo app.mirudex` before calling it done.
+- No backdrop blur, no large `RenderEffect` areas, no per-frame allocations in the hero.
+
+## Build / run / test
+
+```
+tools/build.ps1     # JDK 17 + GRADLE_USER_HOME + jar-lock retry
+tools/connect.ps1   # wireless ADB, port via mDNS
+tools/install.ps1   # install -r --user 0, launch, optional screenshot
+```
+
+- Build: `.\tools\build.ps1 test :app:assembleDebug`
+- Install + screenshot: `.\tools\install.ps1 -Shot .shots\batchN.png`
+- Phone: Galaxy S21 Ultra, wireless ADB. Emulator `fluxtest` (Pixel 6, API 36) for quick checks.
+- Everything on D:. No new caches on C:.
+- Tests: `:core:model` (next-episode rules), `:core:tmdb` (MockWebServer fixtures),
+  `:core:data` (in-memory Room: keys, cascade, stats, mark transaction).
+- Never call TMDB from tests. Fixtures only.
+
+## Batches
+
+Every batch: builds, unit tests pass, APK installed, screenshot taken, commit made.
+
+### Batch 0 — Scaffold + theme engine + shell
+1. `D:\Projects\MiruDex` git repo, multi-module Gradle project, version catalog, `.gitignore`,
+   `LICENSE` (MIT), `README.md` stub, `plan.md` (this file).
+2. `MiruDexApp`, `AppContainer`, `MainViewModel`, `MiruDexRoot` with the screen stack and
+   `AnimatedContent`.
+3. Theme engine: `MiruThemePrefs`, `miruColors`, `MiruTheme`, `LocalMiruColors`, accent presets,
+   DataStore persistence, edge-to-edge + transparent bars.
+4. Home shell: top bar (mark, centred search pill, gear), black page, empty-state card; Settings
+   shell with grouped cards, the disabled Backup & Restore + Notifications cards, and Appearance
+   swatches that recolour immediately.
+5. `tools/build.ps1`, `connect.ps1`, `install.ps1` written fresh.
+6. GitHub Actions workflow.
+
+**Acceptance:** APK installs; tapping an accent recolours the running app with no flicker or restart;
+gear opens Settings; Back returns Home.
+
+### Batch 1 — TMDB client + key + search
+1. OkHttp client, DTOs, mappers, `TmdbApi` with v3/v4 auth, `/configuration` image base, throttling,
+   typed errors (`NoKey`, `InvalidKey`, `Offline`, `RateLimited`, `Server`).
+2. Keystore-encrypted key store; `local.properties` debug prefill only; Settings TMDB section with
+   Test + language + region + attribution.
+3. Search surface: debounce, paging, Coil posters, recent searches, trending, skeleton/empty/
+   offline/error states.
+4. Detail navigation from a result (metadata only, no tracking yet).
+
+**Acceptance:** with the dev key, search returns real titles and posters; bad key shows a clear
+error; airplane mode shows the offline state; key survives restart.
+
+### Batch 2 — Room + tracking + detail
+1. Schema v1 (all tables incl. lists), DAOs, `exportSchema`, auto-migration baseline.
+2. Repositories: catalog upsert, tracked upsert, mark/unmark transaction, stats queries.
+3. `:core:model` next-episode rules with the full unit-test suite.
+4. Add/remove watchlist from search and detail; detail screen with seasons/episodes, cast,
+   where-to-watch, mark buttons, mark-through-here, season mark.
+5. Cache policy (TTL, eviction, 6-month rule); add flow fetches all seasons with progress.
+
+**Acceptance:** add a show → all seasons cached; mark E1 → next is E2; kill and reopen offline →
+same state; pointer tests pass; no rewatch UI anywhere.
+
+### Batch 3 — Home rails
+1. Hero + Continue Watching, Up Next, My Watchlist, Airing This Week, Recently Watched.
+2. Trending/New & Popular rows with skeletons and offline hiding; "See all" sheets.
+3. Check button on cards, undo snackbar, progress bars, new-episode badge, sort/filter sheet.
+4. Netflix-style design pass: typography, spacing, gradients, poster ratios, dark palette.
+
+**Acceptance:** mark from Home → rail reorders instantly and survives restart; 120 Hz with no jank
+(`dumpsys gfxinfo`); offline still shows local rails.
+
+### Batch 4 — Settings, stats, polish
+1. Data/storage card, clear cache actions, clear all data confirm.
+2. Stats screen with the 7-day bar chart.
+3. About with MIT licence, TMDB attribution + logo, dependency licences.
+4. Empty/error states everywhere; accessibility (content descriptions, font scale 200%).
+5. Debug menu (fake library, jump to screen) for screenshots.
+
+**Acceptance:** fresh install → add key → add a show → watch → stats update; every screen has an
+empty/offline/error state.
+
+### Later batches
+5. Backup & Restore + Drive folder + Watchloom import.
+6. Custom Lists UI.
+7. Rewatch (if wanted), local airing reminders (+ calendar).
+8. Baseline profile, macrobenchmark, release signing/CI, optional updater.
+
+## Secrets
+
+- The dev TMDB key lives only at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt` and, at
+  runtime, in the app's encrypted prefs. It may be copied into `D:\Projects\MiruDex\local.properties`
+  (git-ignored) for the debug build. It must never appear in source, tests, fixtures, docs, commits,
+  screenshots or logs.
+- Public repo: assume every push is public. Re-read the diff before pushing.
+- No analytics, no crash reporting, no request-URL logging (v3 keys are in the URL).
+
+## Risks
+
+- No backup in the first versions means "clear app data" wipes the library. Accepted for now;
+  Backup & Restore lands before the library matters.
+- TMDB terms: non-commercial, attribution, no cache older than 6 months, ~40 req/s. Build the
+  refresh policy in from batch 2.
+- Google Drive via SAF depends on the Drive app being installed; test on the phone, not the emulator.
+- `(mediaType, tmdbId)` everywhere — the single most important schema rule.
+- Theme switching must stay pure Compose; one `recreate()` breaks the "instant" requirement.
+- MIT means no copying TabiKado code; the patterns are reusable, the files are not.

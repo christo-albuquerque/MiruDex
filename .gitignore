@@ -1,0 +1,23 @@
+# Gradle and IDE
+.gradle/
+.kotlin/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.idea/
+*.iml
+captures/
+
+# Local machine only
+local.properties
+keystore/
+*.jks
+*.keystore
+
+# Tooling output
+.shots/
+*.hprof
+*.log
+
+# OS noise
+.DS_Store
+Thumbs.db
