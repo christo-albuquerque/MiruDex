@@ -9,7 +9,8 @@ GitHub under the MIT licence.
 - Package: `app.mirudex` (debug: `app.mirudex.debug`)
 - Android only, `minSdk 26`, `targetSdk`/`compileSdk 36`
 - Licence: **MIT**, copyright © 2026 Christopher Albuquerque
-- Status: batch 0 (scaffold, theme engine, shell) built 2026-12-01; batch 1 next.
+- Status: batch 0 (scaffold, theme engine, shell) built 2026-12-01; batch 1 (TMDB client, key,
+  search, detail) built 2026-12-02; batch 2 next.
 
 ## Decisions
 
@@ -83,9 +84,14 @@ kotlin 2.3.21, AGP 8.13.2, KSP 2.3.13, Compose BOM 2026.05.01
 core-ktx 1.17.0, activity-compose 1.12.4, lifecycle 2.10.0
 room 2.8.4, datastore 1.2.1, work 2.11.2 (backup later)
 coroutines 1.10.2, serialization-json 1.9.0
-okhttp, coil3, core-splashscreen, profileinstaller
-junit4, okhttp mockwebserver, room-testing, kotlinx-coroutines-test
+okhttp 4.12.0, coil3 3.3.0, core-splashscreen, profileinstaller
+junit4, room-testing, kotlinx-coroutines-test
 ```
+
+Coil 3.6.x and OkHttp 5.x pull `androidx.compose.foundation:1.12` / compile against API 37, which
+AGP 8.13.2 does not support at `compileSdk 36`. They are pinned to the last versions that build on
+36 (Coil 3.3.0, OkHttp 4.12.0). Revisit when AGP supports compileSdk 37. TMDB tests use the JDK
+`com.sun.net.httpserver.HttpServer` instead of MockWebServer.
 
 Check Maven Central; do not guess patch versions. Keep `kotlin.compiler.execution.strategy=in-process`
 and the 4 GB Gradle JVM args (Windows jar locks).
@@ -370,6 +376,15 @@ gear opens Settings; Back returns Home.
 
 **Acceptance:** with the dev key, search returns real titles and posters; bad key shows a clear
 error; airplane mode shows the offline state; key survives restart.
+
+**Shipped (2026-12-02):** `TmdbClient` (v3 query key + v4 bearer, 4-way concurrency gate, retry/
+backoff, typed errors), `SecureKeyStore` (Keystore AES/GCM), `TmdbPreferences` (language, region,
+image base, recent searches), `TmdbRepository`; Settings TMDB section (masked key dialog with Test &
+save, clear, language/region pickers, attribution); search with 300 ms debounce, paging, recent
+searches and trending; metadata detail screen; debug dev-key prefill from `local.properties`.
+`:core:tmdb` + `:core:model` unit tests (18) cover auth, mapping, 401/429/offline and image URLs.
+Verified on `fluxtest`: home, search empty/results/trending, detail, settings, instant accent
+change, key dialog. Region is stored now and will drive availability in a later batch.
 
 ### Batch 2 — Room + tracking + detail
 1. Schema v1 (all tables incl. lists), DAOs, `exportSchema`, auto-migration baseline.

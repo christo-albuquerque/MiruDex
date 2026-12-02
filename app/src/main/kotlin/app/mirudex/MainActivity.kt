@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
                 MiruTheme(current) {
                     MiruDexRoot(
                         prefs = current,
+                        container = container,
                         onAccent = viewModel::setAccent,
                         onCustomAccent = viewModel::setCustomAccent,
                     )

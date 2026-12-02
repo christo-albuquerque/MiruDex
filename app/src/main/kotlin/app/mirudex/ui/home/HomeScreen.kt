@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,14 +30,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,46 +46,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mirudex.ui.components.MiruCard
 import app.mirudex.ui.theme.LocalMiruColors
-import kotlinx.coroutines.launch
 
 /**
  * The single Home page. For now it is the shell: brand and search in the top bar, a hero, a quiet
  * library summary and an honest empty state. Rails arrive once tracking exists.
  */
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit) {
+fun HomeScreen(onOpenSearch: () -> Unit, onOpenSettings: () -> Unit) {
     val colors = LocalMiruColors.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val comingSoon: () -> Unit = {
-        scope.launch { snackbarHostState.showSnackbar("Search arrives in the next update.") }
-    }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.page)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            HomeTopBar(onSearch = comingSoon, onOpenSettings = onOpenSettings)
+            HomeTopBar(onSearch = onOpenSearch, onOpenSettings = onOpenSettings)
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 36.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                item { HeroCard(onBrowse = comingSoon) }
+                item { HeroCard(onBrowse = onOpenSearch) }
                 item { LibrarySummary() }
                 item { EmptyLibraryCard() }
                 item { PrivacyNote() }
             }
-        }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                shape = RoundedCornerShape(12.dp),
-                containerColor = colors.raised,
-                contentColor = colors.text,
-                actionColor = colors.accent,
-            )
         }
     }
 }

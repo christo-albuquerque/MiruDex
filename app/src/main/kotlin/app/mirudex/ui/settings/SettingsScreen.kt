@@ -2,6 +2,7 @@ package app.mirudex.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,25 +13,38 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.mirudex.model.AccentPref
 import app.mirudex.model.MiruThemePrefs
@@ -55,6 +71,12 @@ import app.mirudex.ui.theme.hueOf
 fun SettingsScreen(
     prefs: MiruThemePrefs,
     versionName: String,
+    tmdbState: TmdbSettingsState,
+    onSaveKey: (String) -> Unit,
+    onClearKey: () -> Unit,
+    onDismissKeyStatus: () -> Unit,
+    onLanguage: (String) -> Unit,
+    onRegion: (String) -> Unit,
     onAccent: (AccentPref) -> Unit,
     onCustomAccent: (Long) -> Unit,
     onBack: () -> Unit,
@@ -87,11 +109,20 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { SectionLabel("Appearance", Modifier.padding(top = 6.dp)) }
-            item { AppearanceCard(prefs, onAccent, onCustomAccent) }
+            item { SectionLabel("TMDB", Modifier.padding(top = 6.dp)) }
+            item {
+                TmdbCard(
+                    state = tmdbState,
+                    onSaveKey = onSaveKey,
+                    onClearKey = onClearKey,
+                    onDismissKeyStatus = onDismissKeyStatus,
+                    onLanguage = onLanguage,
+                    onRegion = onRegion,
+                )
+            }
 
-            item { SectionLabel("TMDB", Modifier.padding(top = 14.dp)) }
-            item { TmdbCard() }
+            item { SectionLabel("Appearance", Modifier.padding(top = 14.dp)) }
+            item { AppearanceCard(prefs, onAccent, onCustomAccent) }
 
             item { SectionLabel("Backup & Restore", Modifier.padding(top = 14.dp)) }
             item { BackupCard() }
@@ -104,6 +135,279 @@ fun SettingsScreen(
         }
     }
 }
+
+@Composable
+private fun TmdbCard(
+    state: TmdbSettingsState,
+    onSaveKey: (String) -> Unit,
+    onClearKey: () -> Unit,
+    onDismissKeyStatus: () -> Unit,
+    onLanguage: (String) -> Unit,
+    onRegion: (String) -> Unit,
+) {
+    val colors = LocalMiruColors.current
+    var keyDialog by remember { mutableStateOf(false) }
+    var languageDialog by remember { mutableStateOf(false) }
+    var regionDialog by remember { mutableStateOf(false) }
+
+    MiruCard {
+        SettingsRow(
+            title = "API key",
+            subtitle = "Bring your own TMDB key. No shared key, no account.",
+            detail = if (state.hasKey) "Saved" else "Not set",
+            onClick = { keyDialog = true },
+        )
+        if (state.hasKey) {
+            RowDivider()
+            SettingsRow(
+                title = "Remove key",
+                subtitle = "Search stops until a key is added again.",
+                onClick = onClearKey,
+            )
+        }
+        RowDivider()
+        SettingsRow(
+            title = "Language",
+            detail = languageLabel(state.language),
+            onClick = { languageDialog = true },
+        )
+        RowDivider()
+        SettingsRow(
+            title = "Region",
+            detail = regionLabel(state.region),
+            onClick = { regionDialog = true },
+        )
+        RowDivider()
+        Text(
+            text = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+
+    if (keyDialog) {
+        KeyDialog(
+            state = state,
+            onSave = onSaveKey,
+            onDismiss = {
+                keyDialog = false
+                onDismissKeyStatus()
+            },
+        )
+    }
+
+    if (languageDialog) {
+        ChoiceDialog(
+            title = "Language",
+            options = LANGUAGES,
+            selected = state.language,
+            onSelect = {
+                onLanguage(it)
+                languageDialog = false
+            },
+            onDismiss = { languageDialog = false },
+        )
+    }
+
+    if (regionDialog) {
+        ChoiceDialog(
+            title = "Region",
+            options = REGIONS,
+            selected = state.region,
+            onSelect = {
+                onRegion(it)
+                regionDialog = false
+            },
+            onDismiss = { regionDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun KeyDialog(
+    state: TmdbSettingsState,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalMiruColors.current
+    var draft by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    val status = state.keyStatus
+    val busy = status == KeyStatus.Testing
+
+    LaunchedEffect(status) {
+        if (status == KeyStatus.Saved) onDismiss()
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (state.hasKey) "Replace TMDB key" else "TMDB API key") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    label = { Text("Key") },
+                    placeholder = { Text("32-character v3 key or v4 token") },
+                    visualTransformation = if (visible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { visible = !visible }) {
+                            Icon(
+                                imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (visible) "Hide key" else "Show key",
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                when (status) {
+                    KeyStatus.Testing -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.accent,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Checking with TMDB\u2026",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+
+                    KeyStatus.Saved -> Text(
+                        text = "Key verified and saved.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.positive,
+                    )
+
+                    is KeyStatus.Failed -> Text(
+                        text = keyErrorText(status.error, status.message),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.negative,
+                    )
+
+                    KeyStatus.Idle -> Text(
+                        text = "The key is stored encrypted on this phone and never leaves it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(draft) },
+                enabled = draft.isNotBlank() && !busy,
+            ) {
+                Text(if (state.hasKey) "Replace" else "Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun ChoiceDialog(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalMiruColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                options.forEach { (code, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(code) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = code == selected,
+                            onClick = { onSelect(code) },
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.text,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+    )
+}
+
+private fun keyErrorText(error: app.mirudex.model.LoadError, message: String?): String = when (error) {
+    app.mirudex.model.LoadError.NoKey -> "Add a key first."
+    app.mirudex.model.LoadError.InvalidKey -> message ?: "TMDB rejected that key."
+    app.mirudex.model.LoadError.Offline -> "No connection. Check your network and try again."
+    app.mirudex.model.LoadError.RateLimited -> "TMDB is limiting requests. Wait a moment and try again."
+    app.mirudex.model.LoadError.NotFound -> "TMDB could not find that key."
+    app.mirudex.model.LoadError.Server -> "TMDB did not answer. Try again shortly."
+}
+
+private fun languageLabel(code: String): String =
+    LANGUAGES.firstOrNull { it.first == code }?.second ?: code
+
+private fun regionLabel(code: String): String =
+    REGIONS.firstOrNull { it.first == code }?.second ?: code
+
+private val LANGUAGES = listOf(
+    "en-US" to "English (US)",
+    "en-GB" to "English (UK)",
+    "ja-JP" to "Japanese",
+    "ko-KR" to "Korean",
+    "zh-CN" to "Chinese (Simplified)",
+    "es-ES" to "Spanish",
+    "fr-FR" to "French",
+    "de-DE" to "German",
+    "pt-BR" to "Portuguese (Brazil)",
+    "it-IT" to "Italian",
+)
+
+private val REGIONS = listOf(
+    "AUTO" to "Automatic",
+    "US" to "United States",
+    "GB" to "United Kingdom",
+    "CA" to "Canada",
+    "AU" to "Australia",
+    "JP" to "Japan",
+    "KR" to "South Korea",
+    "CN" to "China",
+    "BR" to "Brazil",
+    "MX" to "Mexico",
+    "DE" to "Germany",
+    "FR" to "France",
+    "ES" to "Spain",
+    "IT" to "Italy",
+    "IN" to "India",
+)
 
 @Composable
 private fun AppearanceCard(
@@ -120,7 +424,7 @@ private fun AppearanceCard(
                 color = colors.text,
             )
             Text(
-                text = "Recolours the app immediately — no restart.",
+                text = "Recolours the app immediately \u2014 no restart.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
             )
@@ -218,7 +522,7 @@ private fun ContinueWatchingPreview() {
             modifier = Modifier.align(Alignment.BottomStart).padding(14.dp),
         ) {
             Text(
-                text = "S1 E4 · The Long Night",
+                text = "S1 E4 \u00B7 The Long Night",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.text,
             )
@@ -255,30 +559,6 @@ private fun ContinueWatchingPreview() {
                 modifier = Modifier.size(16.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun TmdbCard() {
-    val colors = LocalMiruColors.current
-    MiruCard {
-        SettingsRow(
-            title = "API key",
-            subtitle = "Bring your own TMDB key. No shared key, no account.",
-            detail = "Soon",
-            enabled = false,
-        )
-        RowDivider()
-        SettingsRow(title = "Language", detail = "English (US)", enabled = false)
-        RowDivider()
-        SettingsRow(title = "Region", detail = "Automatic", enabled = false)
-        RowDivider()
-        Text(
-            text = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(16.dp),
-        )
     }
 }
 

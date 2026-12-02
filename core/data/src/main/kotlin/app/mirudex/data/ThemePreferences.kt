@@ -1,14 +1,11 @@
 package app.mirudex.data
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import app.mirudex.model.AccentPref
 import app.mirudex.model.MiruThemePrefs
 import java.io.IOException
@@ -16,15 +13,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
-private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "mirudex_settings")
-
 /**
- * Local settings. Only appearance for now; the TMDB key (encrypted) and backup folder land in
- * later batches.
+ * Local settings. Appearance lives here; the encrypted TMDB key and image base are in
+ * [TmdbPreferences]/[SecureKeyStore].
  */
 class ThemePreferences(context: Context) {
 
-    private val store = context.applicationContext.settingsStore
+    private val store = context.applicationContext.settingsDataStore
 
     val prefs: Flow<MiruThemePrefs> = store.data
         .catch { error ->
