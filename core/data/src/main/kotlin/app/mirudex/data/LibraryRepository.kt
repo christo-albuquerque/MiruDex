@@ -16,9 +16,14 @@ class LibraryRepository(
     val catalog: CatalogRepository get() = library.catalog
     val tracking: TrackingRepository get() = library.tracking
     val home: HomeRepository get() = library.home
+    val stats: StatsRepository get() = library.stats
+    val maintenance: MaintenanceRepository get() = library.maintenance
 
     val imageConfig get() = tmdb.imageConfig
     val hasKey get() = tmdb.hasKey
+
+    /** Recent searches live in TMDB preferences, but they are part of "clear my data" to the user. */
+    suspend fun clearRecentSearches() = tmdb.clearRecentSearches()
 
     /**
      * Loads a title from TMDB and caches it. When the network fails but the row is on the phone the

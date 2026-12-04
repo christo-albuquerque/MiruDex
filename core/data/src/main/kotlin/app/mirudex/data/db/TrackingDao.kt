@@ -95,4 +95,27 @@ interface TrackingDao {
 
     @Query("SELECT COUNT(*) FROM tracked")
     suspend fun trackedCount(): Int
+
+    @Query("SELECT watchedAt FROM watch_event ORDER BY watchedAt DESC")
+    fun observeEventTimes(): Flow<List<Long>>
+
+    /**
+     * One row of counters for the stats screen. Sub-selects keep it a single invalidation-tracked
+     * query, so the chart and totals update together after any mark.
+     */
+    @Query(
+        "SELECT (SELECT COUNT(*) FROM tracked WHERE mediaType = 'tv') AS shows, " +
+            "(SELECT COUNT(*) FROM tracked WHERE mediaType = 'movie') AS movies, " +
+            "(SELECT COUNT(*) FROM watched_episode) AS watchedEpisodes, " +
+            "(SELECT COUNT(*) FROM watched_movie) AS watchedMovies",
+    )
+    fun observeStatsCounts(): Flow<StatsCounts>
 }
+
+/** Projection for the stats totals. */
+data class StatsCounts(
+    val shows: Int,
+    val movies: Int,
+    val watchedEpisodes: Int,
+    val watchedMovies: Int,
+)

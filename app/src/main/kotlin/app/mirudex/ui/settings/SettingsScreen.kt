@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -38,6 +40,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,12 +70,15 @@ import app.mirudex.ui.components.SoonChip
 import app.mirudex.ui.theme.LocalMiruColors
 import app.mirudex.ui.theme.customAccentFromHue
 import app.mirudex.ui.theme.hueOf
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
     prefs: MiruThemePrefs,
     versionName: String,
     tmdbState: TmdbSettingsState,
+    dataState: DataSettingsState,
+    debugBuild: Boolean,
     onSaveKey: (String) -> Unit,
     onClearKey: () -> Unit,
     onDismissKeyStatus: () -> Unit,
@@ -79,61 +86,238 @@ fun SettingsScreen(
     onRegion: (String) -> Unit,
     onAccent: (AccentPref) -> Unit,
     onCustomAccent: (Long) -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenLicences: () -> Unit,
+    onClearCache: () -> Unit,
+    onClearAll: () -> Unit,
+    onLoadDemo: () -> Unit,
+    onDismissMessage: () -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = LocalMiruColors.current
-    Column(modifier = Modifier.fillMaxSize().background(colors.page)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = colors.text,
-                )
-            }
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.text,
-            )
-        }
+    val snackbar = remember { SnackbarHostState() }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item { SectionLabel("TMDB", Modifier.padding(top = 6.dp)) }
-            item {
-                TmdbCard(
-                    state = tmdbState,
-                    onSaveKey = onSaveKey,
-                    onClearKey = onClearKey,
-                    onDismissKeyStatus = onDismissKeyStatus,
-                    onLanguage = onLanguage,
-                    onRegion = onRegion,
-                )
-            }
-
-            item { SectionLabel("Appearance", Modifier.padding(top = 14.dp)) }
-            item { AppearanceCard(prefs, onAccent, onCustomAccent) }
-
-            item { SectionLabel("Backup & Restore", Modifier.padding(top = 14.dp)) }
-            item { BackupCard() }
-
-            item { SectionLabel("Notifications", Modifier.padding(top = 14.dp)) }
-            item { NotificationsCard() }
-
-            item { SectionLabel("About", Modifier.padding(top = 14.dp)) }
-            item { AboutCard(versionName) }
-        }
+    LaunchedEffect(dataState.message) {
+        val message = dataState.message ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        onDismissMessage()
     }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().background(colors.page)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = colors.text,
+                    )
+                }
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.text,
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item { SectionLabel("TMDB", Modifier.padding(top = 6.dp)) }
+                item {
+                    TmdbCard(
+                        state = tmdbState,
+                        onSaveKey = onSaveKey,
+                        onClearKey = onClearKey,
+                        onDismissKeyStatus = onDismissKeyStatus,
+                        onLanguage = onLanguage,
+                        onRegion = onRegion,
+                    )
+                }
+
+                item { SectionLabel("Your data", Modifier.padding(top = 14.dp)) }
+                item {
+                    DataCard(
+                        state = dataState,
+                        onOpenStats = onOpenStats,
+                        onClearCache = onClearCache,
+                        onClearAll = onClearAll,
+                    )
+                }
+
+                item { SectionLabel("Appearance", Modifier.padding(top = 14.dp)) }
+                item { AppearanceCard(prefs, onAccent, onCustomAccent) }
+
+                item { SectionLabel("Backup & Restore", Modifier.padding(top = 14.dp)) }
+                item { BackupCard() }
+
+                item { SectionLabel("Notifications", Modifier.padding(top = 14.dp)) }
+                item { NotificationsCard() }
+
+                item { SectionLabel("About", Modifier.padding(top = 14.dp)) }
+                item { AboutCard(versionName, onOpenLicences) }
+
+                if (debugBuild) {
+                    item { SectionLabel("Developer", Modifier.padding(top = 14.dp)) }
+                    item {
+                        DebugCard(
+                            busy = dataState.busy,
+                            onLoadDemo = onLoadDemo,
+                            onOpenStats = onOpenStats,
+                        )
+                    }
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+/** Data card actions that need a confirmation before they touch anything. */
+private enum class DataAction { ClearCache, ClearAll }
+
+@Composable
+private fun DataCard(
+    state: DataSettingsState,
+    onOpenStats: () -> Unit,
+    onClearCache: () -> Unit,
+    onClearAll: () -> Unit,
+) {
+    val colors = LocalMiruColors.current
+    var confirm by remember { mutableStateOf<DataAction?>(null) }
+    val usage = state.usage
+
+    MiruCard {
+        SettingsRow(
+            title = "Viewing stats",
+            subtitle = "This week and all time",
+            icon = Icons.Rounded.BarChart,
+            onClick = onOpenStats,
+        )
+        RowDivider()
+        SettingsRow(
+            title = "On this phone",
+            detail = usage?.let { formatBytes(it.totalBytes) } ?: "\u2026",
+            enabled = false,
+        )
+        RowDivider()
+        SettingsRow(
+            title = "Library",
+            subtitle = usage?.let {
+                "${it.tracked} tracked \u00B7 ${it.episodes} episodes cached"
+            } ?: "Reading\u2026",
+            detail = usage?.let { "${it.titles} titles" },
+            enabled = false,
+        )
+        RowDivider()
+        SettingsRow(
+            title = "Artwork cache",
+            detail = usage?.let { formatBytes(it.artworkBytes) } ?: "\u2026",
+            enabled = false,
+        )
+        RowDivider()
+        SettingsRow(
+            title = "Clear cached details",
+            subtitle = "Keeps your library and progress",
+            enabled = !state.busy,
+            onClick = { confirm = DataAction.ClearCache },
+        )
+        RowDivider()
+        SettingsRow(
+            title = "Clear all data",
+            subtitle = "Removes every title, mark and cached detail",
+            enabled = !state.busy,
+            danger = true,
+            onClick = { confirm = DataAction.ClearAll },
+            trailing = {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = colors.negative,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+        )
+    }
+
+    when (confirm) {
+        DataAction.ClearCache -> AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Clear cached details?") },
+            text = {
+                Text(
+                    "Artwork and details for titles outside your library are removed. " +
+                        "Your watchlist, progress and TMDB key stay.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    onClearCache()
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+
+        DataAction.ClearAll -> AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Clear all data?") },
+            text = {
+                Text(
+                    "Every tracked title, episode mark and cached detail is removed from this phone. " +
+                        "The TMDB key and appearance settings stay. This cannot be undone.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    onClearAll()
+                }) {
+                    Text("Erase", color = colors.negative)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+
+        null -> Unit
+    }
+}
+
+@Composable
+private fun DebugCard(busy: Boolean, onLoadDemo: () -> Unit, onOpenStats: () -> Unit) {
+    MiruCard {
+        SettingsRow(
+            title = "Load demo library",
+            subtitle = "Synthetic titles with progress, no network needed",
+            enabled = !busy,
+            onClick = onLoadDemo,
+        )
+        RowDivider()
+        SettingsRow(title = "Open stats", onClick = onOpenStats)
+        RowDivider()
+        SettingsRow(title = "Build", detail = "debug", enabled = false)
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024) return String.format(Locale.getDefault(), "%.0f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024) return String.format(Locale.getDefault(), "%.1f MB", mb)
+    return String.format(Locale.getDefault(), "%.2f GB", mb / 1024.0)
 }
 
 @Composable
@@ -623,12 +807,16 @@ private fun NotificationsCard() {
 }
 
 @Composable
-private fun AboutCard(versionName: String) {
+private fun AboutCard(versionName: String, onOpenLicences: () -> Unit) {
     val colors = LocalMiruColors.current
     MiruCard {
         SettingsRow(title = "Version", detail = versionName, enabled = false)
         RowDivider()
-        SettingsRow(title = "Licence", detail = "MIT", enabled = false)
+        SettingsRow(
+            title = "Licences and attribution",
+            detail = "MIT \u00B7 Apache 2.0",
+            onClick = onOpenLicences,
+        )
         RowDivider()
         Column(modifier = Modifier.padding(16.dp)) {
             Text(

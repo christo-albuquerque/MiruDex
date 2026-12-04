@@ -80,6 +80,7 @@ fun SettingsRow(
     icon: ImageVector? = null,
     detail: String? = null,
     enabled: Boolean = true,
+    danger: Boolean = false,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -111,7 +112,11 @@ fun SettingsRow(
             Text(
                 text = title,
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                color = if (enabled) colors.text else colors.text.copy(alpha = 0.45f),
+                color = when {
+                    !enabled -> colors.text.copy(alpha = 0.45f)
+                    danger -> colors.negative
+                    else -> colors.text
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

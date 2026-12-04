@@ -452,6 +452,22 @@ the baseline-profile batch).
 **Acceptance:** fresh install → add key → add a show → watch → stats update; every screen has an
 empty/offline/error state.
 
+**Shipped (2026-12-05):** stats and maintenance live in the data layer, not the UI: `Stats.kt`
+(`DayActivity`, `LibrarySnapshot`, `buildWeek`) buckets watch events into a rolling seven-day window
+in the device zone, and `StatsRepository` combines event times with tracked/watched counts. Clearing
+is a single Room transaction in `MaintenanceRepository` — "clear cached details" drops untracked
+titles, seasons and episodes and keeps the library, "clear all data" empties every table but leaves
+the TMDB key and appearance. The app module adds `StorageRepository`, which measures the DB files and
+Coil's disk cache, clears both caches, and wipes recent searches with "clear all data". `StatsScreen`
+is a gradient week hero, a seven-day bar chart (peak-scaled, today accented, zero days as stubs), an
+all-time grid and a first-run card; labels are two letters so 200% font scale stays on one line.
+`SettingsScreen` gains a "Your data" card (footprint, library, artwork size, clear actions behind
+`AlertDialog`s with snackbar feedback) and a Licences screen with the full MIT text, TMDB attribution
+and the Apache-2.0 dependency list. A debug-only "Developer" section loads a synthetic
+`DemoLibrary` (no network) and jumps to Stats. 82 tests, all green; verified on `fluxtest` (chart,
+clear cache, clear all → empty home + empty stats, licences, demo load, 200% font scale) and on the
+phone (existing library: 41 this week, 40 episodes, 1 film; 3.4 MB data + 2.5 MB artwork).
+
 ### Later batches
 5. Backup & Restore + Drive folder + Watchloom import.
 6. Custom Lists UI.

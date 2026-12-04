@@ -104,6 +104,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenStats: () -> Unit,
     onOpenDetail: (MediaType, Int) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -295,7 +296,7 @@ fun HomeScreen(
                         }
                     }
 
-                    item(key = "stats") { LibrarySummary(state.feed) }
+                    item(key = "stats") { LibrarySummary(state.feed, onOpenStats) }
                     item(key = "privacy") { PrivacyNote() }
                 }
             }
@@ -932,8 +933,8 @@ private fun CardBadge(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LibrarySummary(feed: HomeFeed) {
-    MiruCard(modifier = Modifier.padding(horizontal = 18.dp)) {
+private fun LibrarySummary(feed: HomeFeed, onOpenStats: () -> Unit) {
+    MiruCard(modifier = Modifier.padding(horizontal = 18.dp).clickable(onClick = onOpenStats)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

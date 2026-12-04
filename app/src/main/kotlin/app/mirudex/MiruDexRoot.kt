@@ -24,14 +24,19 @@ import app.mirudex.ui.home.HomeScreen
 import app.mirudex.ui.home.HomeViewModel
 import app.mirudex.ui.search.SearchScreen
 import app.mirudex.ui.search.SearchViewModel
+import app.mirudex.ui.settings.LicencesScreen
 import app.mirudex.ui.settings.SettingsScreen
 import app.mirudex.ui.settings.SettingsViewModel
+import app.mirudex.ui.stats.StatsScreen
+import app.mirudex.ui.stats.StatsViewModel
 
 /** The whole navigation model: a small stack, no route graph. */
 sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
     data object Search : Screen
+    data object Stats : Screen
+    data object Licences : Screen
     data class Detail(val mediaType: MediaType, val tmdbId: Int) : Screen
 }
 
@@ -78,6 +83,7 @@ fun MiruDexRoot(
                     viewModel = homeViewModel,
                     onOpenSearch = { stack.add(Screen.Search) },
                     onOpenSettings = { stack.add(Screen.Settings) },
+                    onOpenStats = { stack.add(Screen.Stats) },
                     onOpenDetail = { mediaType, tmdbId ->
                         stack.add(Screen.Detail(mediaType, tmdbId))
                     },
@@ -103,13 +109,20 @@ fun MiruDexRoot(
 
             Screen.Settings -> {
                 val settingsViewModel: SettingsViewModel = viewModel(
-                    factory = SettingsViewModel.factory(container.tmdbRepository),
+                    factory = SettingsViewModel.factory(
+                        repository = container.tmdbRepository,
+                        library = container.libraryRepository,
+                        storage = container.storageRepository,
+                    ),
                 )
                 val tmdbState by settingsViewModel.state.collectAsStateWithLifecycle()
+                val dataState by settingsViewModel.data.collectAsStateWithLifecycle()
                 SettingsScreen(
                     prefs = prefs,
                     versionName = BuildConfig.VERSION_NAME,
                     tmdbState = tmdbState,
+                    dataState = dataState,
+                    debugBuild = BuildConfig.DEBUG,
                     onSaveKey = settingsViewModel::saveKey,
                     onClearKey = settingsViewModel::clearKey,
                     onDismissKeyStatus = settingsViewModel::dismissKeyStatus,
@@ -117,9 +130,31 @@ fun MiruDexRoot(
                     onRegion = settingsViewModel::setRegion,
                     onAccent = onAccent,
                     onCustomAccent = onCustomAccent,
+                    onOpenStats = { stack.add(Screen.Stats) },
+                    onOpenLicences = { stack.add(Screen.Licences) },
+                    onClearCache = settingsViewModel::clearCache,
+                    onClearAll = settingsViewModel::clearAll,
+                    onLoadDemo = settingsViewModel::loadDemo,
+                    onDismissMessage = settingsViewModel::dismissMessage,
                     onBack = pop,
                 )
             }
+
+            Screen.Stats -> {
+                val statsViewModel: StatsViewModel = viewModel(
+                    factory = StatsViewModel.factory(container.libraryRepository),
+                )
+                StatsScreen(
+                    viewModel = statsViewModel,
+                    onBack = pop,
+                    onBrowse = { stack.add(Screen.Search) },
+                )
+            }
+
+            Screen.Licences -> LicencesScreen(
+                versionName = BuildConfig.VERSION_NAME,
+                onBack = pop,
+            )
 
             is Screen.Detail -> {
                 val detailViewModel: DetailViewModel = viewModel(
@@ -142,7 +177,7 @@ fun MiruDexRoot(
 
 private fun depth(screen: Screen): Int = when (screen) {
     Screen.Home -> 0
-    Screen.Settings, Screen.Search -> 1
+    Screen.Settings, Screen.Search, Screen.Stats, Screen.Licences -> 1
     is Screen.Detail -> 2
 }
 
@@ -164,6 +199,8 @@ private fun encodeScreen(screen: Screen): String = when (screen) {
     Screen.Home -> "home"
     Screen.Settings -> "settings"
     Screen.Search -> "search"
+    Screen.Stats -> "stats"
+    Screen.Licences -> "licences"
     is Screen.Detail -> "detail:${screen.mediaType.wire}:${screen.tmdbId}"
 }
 
@@ -171,6 +208,8 @@ private fun decodeScreen(code: String): Screen? {
     if (code == "home") return Screen.Home
     if (code == "settings") return Screen.Settings
     if (code == "search") return Screen.Search
+    if (code == "stats") return Screen.Stats
+    if (code == "licences") return Screen.Licences
     val parts = code.split(':')
     if (parts.size != 3 || parts[0] != "detail") return null
     val mediaType = MediaType.fromWire(parts[1]) ?: return null

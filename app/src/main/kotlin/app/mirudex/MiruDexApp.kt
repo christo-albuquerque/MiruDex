@@ -8,6 +8,7 @@ import app.mirudex.data.SecureKeyStore
 import app.mirudex.data.ThemePreferences
 import app.mirudex.data.TmdbPreferences
 import app.mirudex.data.TmdbRepository
+import app.mirudex.storage.StorageRepository
 import app.mirudex.tmdb.TmdbClient
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -43,6 +44,8 @@ class AppContainer(context: Context) {
     )
 
     val libraryRepository = LibraryRepository(tmdbRepository, library)
+
+    val storageRepository = StorageRepository(context.applicationContext, libraryRepository)
 }
 
 class MiruDexApp : Application() {

@@ -35,6 +35,7 @@ internal abstract class MiruDatabase : RoomDatabase() {
     abstract fun catalogDao(): CatalogDao
     abstract fun trackingDao(): TrackingDao
     abstract fun homeDao(): HomeDao
+    abstract fun maintenanceDao(): MaintenanceDao
     abstract fun listDao(): ListDao
 
     companion object {
