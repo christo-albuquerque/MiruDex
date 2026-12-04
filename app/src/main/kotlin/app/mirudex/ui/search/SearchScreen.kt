@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -36,6 +37,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,7 +62,11 @@ import app.mirudex.model.TitleSummary
 import app.mirudex.ui.components.ErrorCard
 import app.mirudex.ui.components.PosterCard
 import app.mirudex.ui.components.PosterSkeleton
+import app.mirudex.ui.components.WatchlistButton
 import app.mirudex.ui.theme.LocalMiruColors
+import app.mirudex.model.MediaKey
+
+private val TitleSummary.key: MediaKey get() = MediaKey(mediaType, tmdbId)
 
 /**
  * Full-screen search. A fixed search pill at the top, then either recent searches plus trending
@@ -80,118 +87,158 @@ fun SearchScreen(
 
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
+    val snackbarHost = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    LaunchedEffect(state.message) {
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHost.showSnackbar(message)
+        viewModel.clearMessage()
+    }
 
     BackHandler {
         keyboard?.hide()
         onBack()
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(colors.page)) {
-        SearchTopBar(
-            query = state.query,
-            focusRequester = focusRequester,
-            onQueryChange = viewModel::onQueryChange,
-            onSubmit = {
-                keyboard?.hide()
-                viewModel.submit()
-            },
-            onBack = {
-                keyboard?.hide()
-                onBack()
-            },
-        )
+    Box(modifier = Modifier.fillMaxSize().background(colors.page)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            SearchTopBar(
+                query = state.query,
+                focusRequester = focusRequester,
+                onQueryChange = viewModel::onQueryChange,
+                onSubmit = {
+                    keyboard?.hide()
+                    viewModel.submit()
+                },
+                onBack = {
+                    keyboard?.hide()
+                    onBack()
+                },
+            )
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            val query = state.query.trim()
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 6.dp,
+                    bottom = 40.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                val query = state.query.trim()
 
-            state.error?.let { error ->
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    ErrorCard(
-                        error = error,
-                        onRetry = viewModel::retry,
-                        onOpenSettings = onOpenSettings,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            }
-
-            if (query.isEmpty()) {
-                if (recent.isNotEmpty()) {
+                state.error?.let { error ->
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        SectionHeader(
-                            title = "Recent searches",
-                            action = {
-                                TextButton(onClick = viewModel::clearRecentSearches) {
-                                    Text("Clear", color = colors.textSecondary)
-                                }
-                            },
+                        ErrorCard(
+                            error = error,
+                            onRetry = viewModel::retry,
+                            onOpenSettings = onOpenSettings,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(recent, key = { it }) { entry ->
-                                RecentChip(text = entry) { viewModel.openRecent(entry) }
+                }
+
+                if (query.isEmpty()) {
+                    if (recent.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            SectionHeader(
+                                title = "Recent searches",
+                                action = {
+                                    TextButton(onClick = viewModel::clearRecentSearches) {
+                                        Text("Clear", color = colors.textSecondary)
+                                    }
+                                },
+                            )
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(recent, key = { it }) { entry ->
+                                    RecentChip(text = entry) { viewModel.openRecent(entry) }
+                                }
                             }
                         }
                     }
-                }
 
-                when {
-                    state.trending.isNotEmpty() -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            SectionHeader(title = "Trending this week")
-                        }
-                        items(
-                            items = state.trending,
-                            key = { "${it.mediaType.wire}-${it.tmdbId}" },
-                        ) { summary ->
-                            ResultCard(summary, config?.poster(summary.posterPath), onOpenDetail)
-                        }
-                    }
-
-                    state.loadingTrending && state.error == null -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            SectionHeader(title = "Trending this week")
-                        }
-                        items(6) { PosterSkeleton() }
-                    }
-                }
-            } else {
-                when {
-                    state.loading -> {
-                        items(6) { PosterSkeleton() }
-                    }
-
-                    state.error == null && state.results.isEmpty() -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            NoResults(query)
-                        }
-                    }
-
-                    else -> {
-                        items(
-                            items = state.results,
-                            key = { "${it.mediaType.wire}-${it.tmdbId}" },
-                        ) { summary ->
-                            ResultCard(summary, config?.poster(summary.posterPath), onOpenDetail)
-                        }
-                        if (state.page in 1 until state.totalPages) {
+                    when {
+                        state.trending.isNotEmpty() -> {
                             item(span = { GridItemSpan(maxLineSpan) }) {
-                                LoadMoreFooter(page = state.page, onLoadMore = viewModel::loadMore)
+                                SectionHeader(title = "Trending this week")
+                            }
+                            items(
+                                items = state.trending,
+                                key = { "${it.mediaType.wire}-${it.tmdbId}" },
+                            ) { summary ->
+                                ResultCard(
+                                    summary = summary,
+                                    imageUrl = config?.poster(summary.posterPath),
+                                    tracked = summary.key in state.trackedKeys,
+                                    pending = summary.key in state.pendingKeys,
+                                    onToggleWatchlist = { viewModel.toggleWatchlist(summary) },
+                                    onOpenDetail = onOpenDetail,
+                                )
+                            }
+                        }
+
+                        state.loadingTrending && state.error == null -> {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                SectionHeader(title = "Trending this week")
+                            }
+                            items(6) { PosterSkeleton() }
+                        }
+                    }
+                } else {
+                    when {
+                        state.loading -> {
+                            items(6) { PosterSkeleton() }
+                        }
+
+                        state.error == null && state.results.isEmpty() -> {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                NoResults(query)
+                            }
+                        }
+
+                        else -> {
+                            items(
+                                items = state.results,
+                                key = { "${it.mediaType.wire}-${it.tmdbId}" },
+                            ) { summary ->
+                                ResultCard(
+                                    summary = summary,
+                                    imageUrl = config?.poster(summary.posterPath),
+                                    tracked = summary.key in state.trackedKeys,
+                                    pending = summary.key in state.pendingKeys,
+                                    onToggleWatchlist = { viewModel.toggleWatchlist(summary) },
+                                    onOpenDetail = onOpenDetail,
+                                )
+                            }
+                            if (state.page in 1 until state.totalPages) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    LoadMoreFooter(
+                                        page = state.page,
+                                        onLoadMore = viewModel::loadMore,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHost,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                // Search keeps the keyboard open, so the snackbar has to sit above it.
+                .imePadding(),
+        )
     }
 }
 
@@ -316,6 +363,9 @@ private fun RecentChip(text: String, onClick: () -> Unit) {
 private fun ResultCard(
     summary: TitleSummary,
     imageUrl: String?,
+    tracked: Boolean,
+    pending: Boolean,
+    onToggleWatchlist: () -> Unit,
     onOpenDetail: (MediaType, Int) -> Unit,
 ) {
     PosterCard(
@@ -323,6 +373,14 @@ private fun ResultCard(
         imageUrl = imageUrl,
         year = summary.year,
         badge = if (summary.mediaType == MediaType.TV) "TV" else "Film",
+        action = {
+            WatchlistButton(
+                tracked = tracked,
+                pending = pending,
+                title = summary.title,
+                onClick = onToggleWatchlist,
+            )
+        },
         onClick = { onOpenDetail(summary.mediaType, summary.tmdbId) },
     )
 }

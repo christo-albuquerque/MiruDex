@@ -31,13 +31,15 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     year: Int? = null,
     badge: String? = null,
+    progress: Float? = null,
+    action: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = LocalMiruColors.current
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+        // Only the artwork is clipped to the card shape. Clipping the whole column cut the first
+        // glyph of the year line where it met the bottom-left corner radius.
+        modifier = modifier.clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
@@ -64,6 +66,27 @@ fun PosterCard(
                         .background(colors.scrim)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
+            }
+            if (action != null) {
+                Box(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                    action()
+                }
+            }
+            if (progress != null && progress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(colors.scrim),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(3.dp)
+                            .background(colors.accent),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))

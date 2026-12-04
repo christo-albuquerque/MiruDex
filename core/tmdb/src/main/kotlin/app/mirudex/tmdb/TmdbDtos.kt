@@ -62,8 +62,62 @@ internal data class DetailDto(
     val genres: List<GenreDto> = emptyList(),
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
+    val seasons: List<SeasonSummaryDto> = emptyList(),
     val credits: CreditsDto? = null,
     val images: TitleImagesDto? = null,
+    @SerialName("watch/providers") val watchProviders: ProviderRegionsDto? = null,
+)
+
+@Serializable
+internal data class ProviderRegionsDto(
+    val results: Map<String, RegionProvidersDto> = emptyMap(),
+)
+
+@Serializable
+internal data class RegionProvidersDto(
+    val link: String? = null,
+    val flatrate: List<ProviderDto> = emptyList(),
+    val rent: List<ProviderDto> = emptyList(),
+    val buy: List<ProviderDto> = emptyList(),
+)
+
+@Serializable
+internal data class ProviderDto(
+    @SerialName("provider_id") val id: Int = 0,
+    @SerialName("provider_name") val name: String = "",
+    @SerialName("logo_path") val logoPath: String? = null,
+)
+
+@Serializable
+internal data class SeasonSummaryDto(
+    val id: Int = 0,
+    val name: String? = null,
+    val overview: String? = null,
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("season_number") val seasonNumber: Int = 0,
+    @SerialName("episode_count") val episodeCount: Int = 0,
+    @SerialName("air_date") val airDate: String? = null,
+)
+
+@Serializable
+internal data class SeasonDetailDto(
+    @SerialName("season_number") val seasonNumber: Int = 0,
+    val name: String? = null,
+    val overview: String? = null,
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("air_date") val airDate: String? = null,
+    val episodes: List<EpisodeDto> = emptyList(),
+)
+
+@Serializable
+internal data class EpisodeDto(
+    @SerialName("episode_number") val episodeNumber: Int = 0,
+    val name: String? = null,
+    val overview: String? = null,
+    @SerialName("air_date") val airDate: String? = null,
+    val runtime: Int? = null,
+    @SerialName("still_path") val stillPath: String? = null,
+    @SerialName("episode_type") val episodeType: String? = null,
 )
 
 @Serializable

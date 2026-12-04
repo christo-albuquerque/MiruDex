@@ -4,6 +4,7 @@ import app.mirudex.model.ImageConfig
 import app.mirudex.model.LoadError
 import app.mirudex.model.MediaType
 import app.mirudex.model.SearchPage
+import app.mirudex.model.Season
 import app.mirudex.model.TitleDetail
 import java.io.IOException
 import kotlinx.coroutines.delay
@@ -81,16 +82,31 @@ class TmdbClient(
         mediaType: MediaType,
         tmdbId: Int,
         language: String = DEFAULT_LANGUAGE,
+        region: String? = null,
     ): TmdbResult<TitleDetail> = call(
         credentials = credentials,
         path = "${mediaType.wire}/$tmdbId",
         params = mapOf(
-            "append_to_response" to "credits,images",
+            "append_to_response" to "credits,images,watch/providers",
             "include_image_language" to "en,null",
             "language" to language,
         ),
     ) { body ->
-        json.decodeFromString<DetailDto>(body).toTitleDetail(mediaType)
+        json.decodeFromString<DetailDto>(body).toTitleDetail(mediaType, region)
+    }
+
+    /** One season with its episodes, used when a show is added so all episodes can be cached. */
+    suspend fun season(
+        credentials: TmdbCredentials?,
+        tmdbId: Int,
+        seasonNumber: Int,
+        language: String = DEFAULT_LANGUAGE,
+    ): TmdbResult<Season> = call(
+        credentials = credentials,
+        path = "tv/$tmdbId/season/$seasonNumber",
+        params = mapOf("language" to language),
+    ) { body ->
+        json.decodeFromString<SeasonDetailDto>(body).toSeason(MediaType.TV, tmdbId)
     }
 
     private suspend fun <T> call(

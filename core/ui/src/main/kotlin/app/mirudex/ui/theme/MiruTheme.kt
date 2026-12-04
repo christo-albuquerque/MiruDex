@@ -51,6 +51,11 @@ private fun miruScheme(colors: MiruColors) = if (colors.dark) {
         onSurfaceVariant = colors.textSecondary,
         surfaceContainer = colors.surface,
         surfaceContainerHigh = colors.raised,
+        // Snackbars and other inverse surfaces stay inside the palette instead of Material's
+        // default near-white.
+        inverseSurface = colors.raised,
+        inverseOnSurface = colors.text,
+        inversePrimary = colors.accent,
         outline = colors.divider,
         outlineVariant = colors.divider,
         error = colors.negative,
@@ -72,6 +77,9 @@ private fun miruScheme(colors: MiruColors) = if (colors.dark) {
         onSurfaceVariant = colors.textSecondary,
         surfaceContainer = colors.surface,
         surfaceContainerHigh = colors.raised,
+        inverseSurface = colors.raised,
+        inverseOnSurface = colors.text,
+        inversePrimary = colors.accent,
         outline = colors.divider,
         outlineVariant = colors.divider,
         error = colors.negative,

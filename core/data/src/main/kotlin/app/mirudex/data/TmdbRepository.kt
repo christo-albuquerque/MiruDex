@@ -4,6 +4,7 @@ import app.mirudex.model.ImageConfig
 import app.mirudex.model.LoadError
 import app.mirudex.model.MediaType
 import app.mirudex.model.SearchPage
+import app.mirudex.model.Season
 import app.mirudex.model.TitleDetail
 import app.mirudex.tmdb.TmdbClient
 import app.mirudex.tmdb.TmdbCredentials
@@ -112,8 +113,21 @@ class TmdbRepository(
     suspend fun detail(mediaType: MediaType, tmdbId: Int): TmdbResult<TitleDetail> = withContext(io) {
         val credentials = keyStore.read()?.let(TmdbCredentials::parse)
             ?: return@withContext TmdbResult.Failure(LoadError.NoKey, "Add a TMDB key in Settings.")
-        client.detail(credentials, mediaType, tmdbId, prefs.currentLanguage())
+        client.detail(
+            credentials = credentials,
+            mediaType = mediaType,
+            tmdbId = tmdbId,
+            language = prefs.currentLanguage(),
+            region = prefs.currentRegion(),
+        )
     }
+
+    suspend fun season(mediaType: MediaType, tmdbId: Int, season: Int): TmdbResult<Season> =
+        withContext(io) {
+            val credentials = keyStore.read()?.let(TmdbCredentials::parse)
+                ?: return@withContext TmdbResult.Failure(LoadError.NoKey, "Add a TMDB key in Settings.")
+            client.season(credentials, tmdbId, season, prefs.currentLanguage())
+        }
 
     suspend fun setLanguage(language: String) = withContext(io) {
         prefs.setLanguage(language)

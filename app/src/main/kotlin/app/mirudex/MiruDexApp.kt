@@ -2,6 +2,8 @@ package app.mirudex
 
 import android.app.Application
 import android.content.Context
+import app.mirudex.data.Library
+import app.mirudex.data.LibraryRepository
 import app.mirudex.data.SecureKeyStore
 import app.mirudex.data.ThemePreferences
 import app.mirudex.data.TmdbPreferences
@@ -22,6 +24,7 @@ import okhttp3.OkHttpClient
 class AppContainer(context: Context) {
     val themePreferences = ThemePreferences(context)
     val tmdbPreferences = TmdbPreferences(context)
+    val library = Library.open(context)
 
     private val secureKeyStore = SecureKeyStore(context)
 
@@ -38,6 +41,8 @@ class AppContainer(context: Context) {
         keyStore = secureKeyStore,
         prefs = tmdbPreferences,
     )
+
+    val libraryRepository = LibraryRepository(tmdbRepository, library)
 }
 
 class MiruDexApp : Application() {
@@ -61,5 +66,6 @@ class MiruDexApp : Application() {
         if (devKey.isNotBlank()) {
             appScope.launch { container.tmdbRepository.ensureDevKey(devKey) }
         }
+        appScope.launch { runCatching { container.library.evictStale() } }
     }
 }

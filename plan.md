@@ -122,16 +122,16 @@ dark: page #0A0A0A, surface #141414, raised #1F1F1F, text #FFFFFF,
 
 No backdrop blur / glass. Gradients and scrims only. That is what keeps 120 Hz scrolling cheap.
 
-## Data model (Room, schema version 1)
+## Data model (Room, schema version 2)
 
 Always key by `(mediaType, tmdbId)` — TMDB TV and movie ID spaces collide. Use a single `MediaType`
 enum everywhere.
 
 ```
 title            PK (mediaType, tmdbId)
-                 title, originalTitle, posterPath, backdropPath, logoPath, overview,
-                 year, releaseDate, showStatus, totalSeasons, runtimeMinutes, genres,
-                 lastFetchedAt, lastAccessedAt
+                 title, originalTitle, tagline, posterPath, backdropPath, logoPath, overview,
+                 year, releaseDate, showStatus, totalSeasons, episodeCount, runtimeMinutes,
+                 rating, voteCount, genres, cast, availability, lastFetchedAt, lastAccessedAt
 
 season           PK (mediaType, tmdbId, seasonNumber)
                  name, overview, posterPath, episodeCount, airDate, lastFetchedAt
@@ -141,7 +141,7 @@ episode          PK (mediaType, tmdbId, seasonNumber, episodeNumber)
 
 tracked          PK (mediaType, tmdbId)
                  status, addedAt, lastWatchedAt,
-                 nextSeason, nextEpisode, nextAirDate      -- denormalised cache
+                 nextSeason, nextEpisode, nextAirDate      -- derived cache, see below
                  -- future: rewatchCount (add via migration when rewatch lands)
 
 watched_episode  PK (mediaType, tmdbId, seasonNumber, episodeNumber)  watchedAt
@@ -160,13 +160,19 @@ Indices: `tracked(status, lastWatchedAt)`, `tracked(nextAirDate)`, `episode(airD
 
 Rules:
 
-- `watched_episode` + `episode`/`title` rows are the source of truth; `tracked.next*` is a cache
-  written in the **same transaction**.
+- `watched_episode` + `episode`/`title` rows are the source of truth. The `tracked.next*` columns are
+  a cache written in the **same transaction** as every mark; the screens read the derived
+  `NextEpisodeEngine` result, so a stale cache can never show a wrong "next" — it is recomputed from
+  the watched set on every open, mark, unmark and season fetch.
+- `genres`, `cast` and `availability` are delimiter-encoded text (`\u001F` records, `\u001E` fields),
+  not JSON: no serialization plugin in the data module and the columns stay greppable.
 - Season 0 (specials) never participates in next-episode ordering; it is listed under "Specials" in
   detail but excluded from progress.
 - Every mark inserts a `watch_event`; every unmark deletes the newest matching event.
 - Deleting a title cascades to seasons, episodes, watched rows, events and list items.
-- Room `AutoMigration` + `exportSchema = true` (schemas checked into the repo).
+- `exportSchema = true` with the JSON checked in; migrations are written by hand and tested by the
+  build (`1.json`, `2.json`). v2 added `title.availability` so a cached title keeps its
+  where-to-watch row offline.
 
 ### Status enum
 
@@ -341,8 +347,8 @@ tools/install.ps1   # install -r --user 0, launch, optional screenshot
 - Install + screenshot: `.\tools\install.ps1 -Shot .shots\batchN.png`
 - Phone: Galaxy S21 Ultra, wireless ADB. Emulator `fluxtest` (Pixel 6, API 36) for quick checks.
 - Everything on D:. No new caches on C:.
-- Tests: `:core:model` (next-episode rules), `:core:tmdb` (MockWebServer fixtures),
-  `:core:data` (in-memory Room: keys, cascade, stats, mark transaction).
+- Tests: `:core:model` (next-episode rules, image URLs), `:core:tmdb` (MockWebServer fixtures),
+  `:core:data` (converter round trips; in-memory Room for keys/cascade/stats still to add).
 - Never call TMDB from tests. Fixtures only.
 
 ## Batches
@@ -387,7 +393,7 @@ Verified on `fluxtest`: home, search empty/results/trending, detail, settings, i
 change, key dialog. Region is stored now and will drive availability in a later batch.
 
 ### Batch 2 — Room + tracking + detail
-1. Schema v1 (all tables incl. lists), DAOs, `exportSchema`, auto-migration baseline.
+1. Schema v1 (v2 adds `title.availability`), DAOs, `exportSchema`, hand-written migrations.
 2. Repositories: catalog upsert, tracked upsert, mark/unmark transaction, stats queries.
 3. `:core:model` next-episode rules with the full unit-test suite.
 4. Add/remove watchlist from search and detail; detail screen with seasons/episodes, cast,
@@ -396,6 +402,21 @@ change, key dialog. Region is stored now and will drive availability in a later 
 
 **Acceptance:** add a show → all seasons cached; mark E1 → next is E2; kill and reopen offline →
 same state; pointer tests pass; no rewatch UI anywhere.
+
+**Shipped (2026-12-04):** nine tables and schema v2 (`title.availability` added with a hand-written
+`1→2` migration so a cached title keeps its where-to-watch row offline); `CatalogDao`/`TrackingDao`/
+`ListDao`; `CatalogRepository`, `TrackingRepository` (transactional mark / unmark / mark-season /
+mark-through / movie, `TrackedState`, `LibraryStats`), `Library` (DB + 180-day eviction) and
+`LibraryRepository` (TMDB↔cache join with offline fallback, add with per-season progress, lazy
+season load). Detail is fully wired: watchlist button, status menu, progress bar, next episode,
+expandable seasons with per-episode checks, "mark all before this", where-to-watch chips and cast.
+Search results carry a one-tap watchlist toggle with snackbar feedback. The back stack is
+`rememberSaveable`, so the process being killed returns to the same title and renders it from Room.
+`NextEpisodeEngine` has 18 tests; converters have 9 round-trip tests (51 total across the three
+modules). Verified on `fluxtest`: add → 9+10 episodes cached; mark E4 → next E5; mark season → 47%
+and next S2 E1; status → Paused instantly; film add → mark watched → Completed; airplane mode →
+process death → reopen → same 21%, seasons, providers; no rewatch UI anywhere.
+Batch 3 supplies the Home rail that makes the offline library reachable without search.
 
 ### Batch 3 — Home rails
 1. Hero + Continue Watching, Up Next, My Watchlist, Airing This Week, Recently Watched.

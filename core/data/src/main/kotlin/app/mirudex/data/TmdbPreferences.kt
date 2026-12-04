@@ -78,6 +78,17 @@ class TmdbPreferences(context: Context) {
 
     suspend fun currentLanguage(): String = data.map { it[Keys.LANGUAGE] ?: DEFAULT_LANGUAGE }.first()
 
+    /**
+     * The region used for availability. "AUTO" follows the phone's country, falling back to the
+     * United States when the locale does not name one. TMDB expects ISO 3166-1 alpha-2 codes.
+     */
+    suspend fun currentRegion(): String {
+        val stored = data.map { it[Keys.REGION] ?: DEFAULT_REGION }.first()
+        if (stored != DEFAULT_REGION) return stored
+        val country = java.util.Locale.getDefault().country
+        return if (country.length == 2) country.uppercase(java.util.Locale.US) else FALLBACK_REGION
+    }
+
     private object Keys {
         val LANGUAGE = stringPreferencesKey("tmdb_language")
         val REGION = stringPreferencesKey("tmdb_region")
@@ -88,6 +99,7 @@ class TmdbPreferences(context: Context) {
     private companion object {
         const val DEFAULT_LANGUAGE = "en-US"
         const val DEFAULT_REGION = "AUTO"
+        const val FALLBACK_REGION = "US"
         const val MAX_RECENT = 10
 
         val json = Json { ignoreUnknownKeys = true }

@@ -40,6 +40,20 @@ data class TitleDetail(
     val status: String?,
     val genres: List<Genre>,
     val cast: List<CastMember>,
+    val availability: WatchAvailability? = null,
+    val seasons: List<Season> = emptyList(),
+)
+
+/** A compact search/trending row derived from full detail, handy for caching. */
+fun TitleDetail.toSummary(): TitleSummary = TitleSummary(
+    mediaType = mediaType,
+    tmdbId = tmdbId,
+    title = title,
+    year = year,
+    posterPath = posterPath,
+    backdropPath = backdropPath,
+    overview = overview,
+    rating = rating,
 )
 
 data class Genre(val id: Int, val name: String)
