@@ -21,6 +21,7 @@ import app.mirudex.model.MiruThemePrefs
 import app.mirudex.ui.detail.DetailScreen
 import app.mirudex.ui.detail.DetailViewModel
 import app.mirudex.ui.home.HomeScreen
+import app.mirudex.ui.home.HomeViewModel
 import app.mirudex.ui.search.SearchScreen
 import app.mirudex.ui.search.SearchViewModel
 import app.mirudex.ui.settings.SettingsScreen
@@ -66,10 +67,22 @@ fun MiruDexRoot(
         label = "screen",
     ) { screen ->
         when (screen) {
-            Screen.Home -> HomeScreen(
-                onOpenSearch = { stack.add(Screen.Search) },
-                onOpenSettings = { stack.add(Screen.Settings) },
-            )
+            Screen.Home -> {
+                val homeViewModel: HomeViewModel = viewModel(
+                    factory = HomeViewModel.factory(
+                        library = container.libraryRepository,
+                        repository = container.tmdbRepository,
+                    ),
+                )
+                HomeScreen(
+                    viewModel = homeViewModel,
+                    onOpenSearch = { stack.add(Screen.Search) },
+                    onOpenSettings = { stack.add(Screen.Settings) },
+                    onOpenDetail = { mediaType, tmdbId ->
+                        stack.add(Screen.Detail(mediaType, tmdbId))
+                    },
+                )
+            }
 
             Screen.Search -> {
                 val searchViewModel: SearchViewModel = viewModel(

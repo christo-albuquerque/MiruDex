@@ -427,6 +427,21 @@ Batch 3 supplies the Home rail that makes the offline library reachable without 
 **Acceptance:** mark from Home → rail reorders instantly and survives restart; 120 Hz with no jank
 (`dumpsys gfxinfo`); offline still shows local rails.
 
+**Shipped (2026-12-05):** `Home.kt` models (`HomeCard`, `RecentWatch`, `HomeFeed`, air-date and
+new-episode helpers); `HomeDao` joined projections (`observeCards`, `observeRecentWatches`);
+`HomeRepository.buildHomeFeed` owns every rail rule (continue/up-next/watchlist/airing/recent,
+sorting, 7-day window, progress clamp) and `HomeFeedTest` covers it with 8 tests (76 total, all
+green). `HomeViewModel` streams Room, loads the two TMDB trending windows only when a key exists,
+hides them when offline, and runs one-tap marks with a pending spinner and snackbar undo.
+`HomeScreen` is the full Netflix-style page: hero with progress and a mark button, continue-watching
+wide cards, poster rails with per-card check buttons, new-episode badges, see-all grids in a
+`ModalBottomSheet`, watchlist sort sheet (recent / title / release, saveable), live stats and the
+privacy footer. Verified on `fluxtest`: rails from the test library, mark → snackbar → undo,
+sort reorders instantly, see-all grid, detail from a discovery poster, process death restores the
+detail screen, airplane mode hides both discovery rails and keeps every local rail. Warm scroll on
+the 60 Hz emulator debug build: 13% janky frames, 25 ms median (real-device 120 Hz check moves to
+the baseline-profile batch).
+
 ### Batch 4 — Settings, stats, polish
 1. Data/storage card, clear cache actions, clear all data confirm.
 2. Stats screen with the 7-day bar chart.

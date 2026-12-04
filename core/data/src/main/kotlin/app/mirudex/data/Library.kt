@@ -12,6 +12,7 @@ class Library internal constructor(private val db: MiruDatabase) {
 
     val catalog = CatalogRepository(db)
     val tracking = TrackingRepository(db, catalog)
+    val home = HomeRepository(db)
 
     /**
      * Titles nobody opened for [CACHE_TTL_DAYS] leave the cache, unless they are on the watchlist.

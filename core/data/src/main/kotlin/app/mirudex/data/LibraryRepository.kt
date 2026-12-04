@@ -15,6 +15,7 @@ class LibraryRepository(
 ) {
     val catalog: CatalogRepository get() = library.catalog
     val tracking: TrackingRepository get() = library.tracking
+    val home: HomeRepository get() = library.home
 
     val imageConfig get() = tmdb.imageConfig
     val hasKey get() = tmdb.hasKey

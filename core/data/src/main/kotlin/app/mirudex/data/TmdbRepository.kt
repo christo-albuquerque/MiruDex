@@ -104,11 +104,15 @@ class TmdbRepository(
         result
     }
 
-    suspend fun trending(page: Int = 1): TmdbResult<SearchPage> = withContext(io) {
-        val credentials = keyStore.read()?.let(TmdbCredentials::parse)
-            ?: return@withContext TmdbResult.Failure(LoadError.NoKey, "Add a TMDB key in Settings.")
-        client.trending(credentials, page, prefs.currentLanguage())
-    }
+    suspend fun trending(page: Int = 1, window: String = "week"): TmdbResult<SearchPage> =
+        withContext(io) {
+            val credentials = keyStore.read()?.let(TmdbCredentials::parse)
+                ?: return@withContext TmdbResult.Failure(
+                    LoadError.NoKey,
+                    "Add a TMDB key in Settings.",
+                )
+            client.trending(credentials, page, prefs.currentLanguage(), window)
+        }
 
     suspend fun detail(mediaType: MediaType, tmdbId: Int): TmdbResult<TitleDetail> = withContext(io) {
         val credentials = keyStore.read()?.let(TmdbCredentials::parse)
