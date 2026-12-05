@@ -25,28 +25,27 @@ GitHub under the MIT licence.
 | Theme | **Dark only**. Theme + accent are runtime state: changing an accent in Settings recolours the app **instantly**, no Activity recreate, no restart. Light/system can be added later without re-plumbing. |
 | Gestures | **No swipe actions.** Buttons and detail actions only. |
 | Rewatch | **Not implemented now.** Schema stays rewatch-friendly so it can be added without migration pain. |
-| Backup & Restore | **Not built yet.** Settings shows a real "Backup & Restore" card with disabled placeholder rows. Implemented in a later batch. |
+| Backup & Restore | **Built (batch 5).** Versioned JSON export/import, SAF folder for daily auto backups, Watchloom import. |
 | Notifications | **Not built.** Settings shows a "Notifications" card with a disabled placeholder. |
 | Lists | Schema exists from batch 2; UI is a later batch. |
-| Import | Watchloom export first (then TV Time GDPR) in the Backup & Restore batch. |
-| Google Drive | Deferred with Backup & Restore. Preferred approach: SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
+| Import | Watchloom export built in batch 5; TV Time GDPR later. |
+| Google Drive | Built in batch 5 as SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
 | TMDB key | User-supplied in Settings. Dev key for local testing is a **v3 api key** at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt`. Never commit it, never hardcode it in release, never echo it. |
 | Distribution | Sideloaded debug/release APK over wireless ADB. No Play Store. |
 
 ## Scope
 
-### Now (batches 0–4)
+### Now (batches 0–5)
 - Home page with rails, hero, search, detail, add/remove watchlist, mark watched, undo.
 - Local Room catalog for tracked titles so the app works offline after the first fetch.
 - TMDB key management, search, trending, discover rows, where-to-watch, cast.
 - Simple episode tracking: watched/unwatched, next episode, mark season, mark all before.
-- Settings: appearance (accent), TMDB key, data/storage info, About with TMDB attribution, plus the
-  disabled Backup & Restore and Notifications cards.
+- Settings: appearance (accent), TMDB key, data/storage info, About with TMDB attribution, and
+  Backup & Restore (file export/import, SAF folder, daily backups, Watchloom import).
 - Stats: episodes, hours, shows, movies, last 7 days.
 
 ### Later
-- Backup & Restore: versioned JSON, SAF export/import, Google Drive folder, automatic backups,
-  Watchloom import, CSV export.
+- Custom Lists UI, CSV export, TV Time GDPR import.
 - Custom Lists UI.
 - Rewatch (optional), local airing reminders, calendar view, light theme.
 - Baseline profile + macrobenchmark, release CI, in-app updater (optional).
@@ -279,8 +278,9 @@ Pushed, grouped cards:
 
 1. **TMDB** — key (masked, show/hide, Test), get-a-key link, language, region, attribution.
 2. **Appearance** — accent swatches + hue slider, applied immediately, with a live preview card.
-3. **Backup & Restore** — card present, rows disabled, "Coming soon" chip: Export backup, Import
-   backup, Backup folder, Automatic backup, Last backup.
+3. **Backup & Restore** — Export backup, Import backup (MiruDex or Watchloom, preview first),
+   Backup folder (SAF tree, e.g. a Google Drive folder), Restore latest, Automatic backup
+   (daily, keeps 10), Back up now, Last backup.
 4. **Notifications** — card present, disabled: "New episode reminders".
 5. **Data** — cache size, clear image cache, clear cached metadata, clear all data (destructive
    confirm).
@@ -293,9 +293,7 @@ Pushed, grouped cards:
 Episodes watched, movies watched, total hours, shows tracking, episodes this week, 7-day bar chart
 from `watch_event`. One screen, Canvas bars, no chart library.
 
-## Backup & Restore (designed now, built later)
-
-Documented so the schema and format do not need rework. Not implemented until asked.
+## Backup & Restore (built in batch 5)
 
 - `BackupEnvelope` JSON: `format: "mirudex-backup"`, `formatVersion: 1`, `appVersion`,
   `exportedAt`, `settings` (no TMDB key, no folder URI), `titles`, `seasons`, `episodes`,
@@ -304,10 +302,14 @@ Documented so the schema and format do not need rework. Not implemented until as
 - Auto file `mirudex-auto-YYYYMMDD-HHmm.json` into a persisted SAF tree URI (a Google Drive folder
   appears in the system picker). WorkManager periodic job, network constraint, keep N (default 10),
   prune only our prefix.
-- Restore: list `mirudex-*.json` in the tree, newest first; preview summary (titles, episodes, lists,
-  exported date, app version); Merge (default) or Replace.
-- Watchloom import: map by exact `(mediaType, tmdbId)`, keep statuses + watched state + lists; fall
-  back to title + year search when an ID is missing.
+- Restore: "Restore latest" opens the newest `mirudex-*.json` in the chosen folder (sorted by the
+  timestamp in the file name; provider `lastModified` is unreliable on Drive). Import uses the
+  system picker for any JSON. Both show a preview (titles, episodes, films, lists, date, version)
+  with Merge (default) or Replace.
+- Watchloom import: the export always carries ids, so map by exact `(mediaType, tmdbId)` only; keep
+  statuses + watched state + lists in Merge, and never overwrite an existing status. Replace clears
+  the library first. Imported titles with no cached metadata are refreshed from TMDB afterwards
+  (detail + seasons) so Home has posters and progress.
 - Never include the TMDB key or SAF permission URIs.
 
 ## Open source (GitHub, MIT)
@@ -468,8 +470,29 @@ and the Apache-2.0 dependency list. A debug-only "Developer" section loads a syn
 clear cache, clear all → empty home + empty stats, licences, demo load, 200% font scale) and on the
 phone (existing library: 41 this week, 40 episodes, 1 film; 3.4 MB data + 2.5 MB artwork).
 
+### Batch 5 — Backup & Restore, Drive folder, Watchloom import
+1. Versioned `mirudex-backup` JSON with every table, settings minus the TMDB key and SAF URIs.
+2. Export to a file, import from a file, Merge or Replace behind a preview.
+3. Backup folder (persisted SAF tree, works with the Drive folder in the picker), "Restore latest",
+   daily WorkManager backup that keeps the last 10 files.
+4. Watchloom export import (tracking, watched episodes/movies, custom lists), then a best-effort
+   TMDB refresh so imported titles have posters and episodes.
+
+**Shipped (2026-12-06):** `BackupCodec` owns the format (a `format` marker rejects foreign JSON
+before parsing; Watchloom ids are always present, so mapping is exact `(mediaType, tmdbId)` with
+no title fallback). `BackupRepository` reads and writes whole tables in one transaction; Merge lets
+the file win on shared MiruDex rows but never overwrites an existing Watchloom status, Replace
+clears the library first. `BackupFiles` caps reads at 64 MB, keeps the persisted tree permission,
+and sorts "latest" by the timestamp inside our file names because provider `lastModified` is
+unreliable on Drive. `AutoBackupWorker` runs daily with a network constraint and prunes only
+`mirudex-auto-*`. Restored/imported titles without metadata are refreshed from TMDB in the
+background (detail + seasons, recomputing the next pointer from the watched set). 75 tests, all
+green (10 backup codec tests); verified on `fluxtest`: export → import preview → Merge, folder
+pick + auto backup (`mirudex-auto-20261205-2333.json`), Watchloom Replace and Merge (paused status
+preserved, no duplicate episodes/lists), clear all data → Restore latest restored 4 titles + 5
+episodes.
+
 ### Later batches
-5. Backup & Restore + Drive folder + Watchloom import.
 6. Custom Lists UI.
 7. Rewatch (if wanted), local airing reminders (+ calendar).
 8. Baseline profile, macrobenchmark, release signing/CI, optional updater.
@@ -485,8 +508,8 @@ phone (existing library: 41 this week, 40 episodes, 1 film; 3.4 MB data + 2.5 MB
 
 ## Risks
 
-- No backup in the first versions means "clear app data" wipes the library. Accepted for now;
-  Backup & Restore lands before the library matters.
+- "Clear app data" still wipes the library, but Backup & Restore (batch 5) covers recovery; the
+  daily job needs a folder picked in Settings first.
 - TMDB terms: non-commercial, attribution, no cache older than 6 months, ~40 req/s. Build the
   refresh policy in from batch 2.
 - Google Drive via SAF depends on the Drive app being installed; test on the phone, not the emulator.

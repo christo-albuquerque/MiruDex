@@ -1,9 +1,11 @@
 package app.mirudex.data
 
+import app.mirudex.data.backup.BackupRepository
 import app.mirudex.model.MediaType
 import app.mirudex.model.TitleDetail
 import app.mirudex.model.WatchStatus
 import app.mirudex.tmdb.TmdbResult
+import kotlinx.coroutines.flow.first
 
 /**
  * Joins the network and the database. Screens call this rather than either half, so "open a title"
@@ -18,9 +20,37 @@ class LibraryRepository(
     val home: HomeRepository get() = library.home
     val stats: StatsRepository get() = library.stats
     val maintenance: MaintenanceRepository get() = library.maintenance
+    val backup: BackupRepository get() = library.backup
 
     val imageConfig get() = tmdb.imageConfig
     val hasKey get() = tmdb.hasKey
+
+    /**
+     * An import brings titles and history but no episode rows, so Home has no progress to draw.
+     * Refresh the first few from TMDB — detail plus every season — and let the rest fill in when
+     * the user opens them. Failures are ignored: the imported library still works offline.
+     */
+    suspend fun enrichImported(limit: Int = 40) {
+        if (!hasKey.first()) return
+        library.backup.unfetchedTitles(limit).forEach { (mediaType, tmdbId) ->
+            val detail = when (val result = tmdb.detail(mediaType, tmdbId)) {
+                is TmdbResult.Success -> result.value
+                else -> return@forEach
+            }
+            catalog.cacheDetail(detail)
+            if (mediaType == MediaType.TV) {
+                detail.seasons
+                    .map { it.seasonNumber }
+                    .filter { it > 0 }
+                    .forEach { number ->
+                        val season = tmdb.season(mediaType, tmdbId, number)
+                        if (season is TmdbResult.Success) catalog.cacheSeason(season.value)
+                    }
+            }
+            // The pointer in the file is a hint; once episodes exist the watched set decides it.
+            runCatching { tracking.recompute(mediaType, tmdbId) }
+        }
+    }
 
     /** Recent searches live in TMDB preferences, but they are part of "clear my data" to the user. */
     suspend fun clearRecentSearches() = tmdb.clearRecentSearches()

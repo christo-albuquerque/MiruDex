@@ -1,5 +1,8 @@
 package app.mirudex.ui.settings
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -42,6 +49,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +67,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import app.mirudex.data.backup.BackupPreview
+import app.mirudex.data.backup.BackupSource
+import app.mirudex.data.backup.RestoreMode
 import app.mirudex.model.AccentPref
 import app.mirudex.model.MiruThemePrefs
 import app.mirudex.ui.components.AccentSwatches
@@ -70,6 +81,10 @@ import app.mirudex.ui.components.SoonChip
 import app.mirudex.ui.theme.LocalMiruColors
 import app.mirudex.ui.theme.customAccentFromHue
 import app.mirudex.ui.theme.hueOf
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -78,6 +93,7 @@ fun SettingsScreen(
     versionName: String,
     tmdbState: TmdbSettingsState,
     dataState: DataSettingsState,
+    backupState: BackupState,
     debugBuild: Boolean,
     onSaveKey: (String) -> Unit,
     onClearKey: () -> Unit,
@@ -92,15 +108,44 @@ fun SettingsScreen(
     onClearAll: () -> Unit,
     onLoadDemo: () -> Unit,
     onDismissMessage: () -> Unit,
+    suggestedBackupName: () -> String,
+    onExportBackup: (Uri) -> Unit,
+    onOpenBackup: (Uri) -> Unit,
+    onConfirmRestore: (RestoreMode) -> Unit,
+    onDismissPreview: () -> Unit,
+    onChooseFolder: (Uri) -> Unit,
+    onClearFolder: () -> Unit,
+    onRestoreLatest: () -> Unit,
+    onSetAutoBackup: (Boolean) -> Unit,
+    onBackupNow: () -> Unit,
+    onDismissBackupMessage: () -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = LocalMiruColors.current
     val snackbar = remember { SnackbarHostState() }
 
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) onExportBackup(uri) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) onOpenBackup(uri) }
+
+    val folderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> if (uri != null) onChooseFolder(uri) }
+
     LaunchedEffect(dataState.message) {
         val message = dataState.message ?: return@LaunchedEffect
         snackbar.showSnackbar(message)
         onDismissMessage()
+    }
+
+    LaunchedEffect(backupState.message) {
+        val message = backupState.message ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        onDismissBackupMessage()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -157,7 +202,18 @@ fun SettingsScreen(
                 item { AppearanceCard(prefs, onAccent, onCustomAccent) }
 
                 item { SectionLabel("Backup & Restore", Modifier.padding(top = 14.dp)) }
-                item { BackupCard() }
+                item {
+                    BackupCard(
+                        state = backupState,
+                        onExport = { exportLauncher.launch(suggestedBackupName()) },
+                        onImport = { importLauncher.launch(arrayOf("application/json")) },
+                        onPickFolder = { folderLauncher.launch(null) },
+                        onClearFolder = onClearFolder,
+                        onRestoreLatest = onRestoreLatest,
+                        onSetAuto = onSetAutoBackup,
+                        onBackupNow = onBackupNow,
+                    )
+                }
 
                 item { SectionLabel("Notifications", Modifier.padding(top = 14.dp)) }
                 item { NotificationsCard() }
@@ -182,7 +238,99 @@ fun SettingsScreen(
             hostState = snackbar,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        backupState.preview?.let { preview ->
+            RestoreDialog(
+                preview = preview,
+                busy = backupState.busy,
+                onMerge = { onConfirmRestore(RestoreMode.MERGE) },
+                onReplace = { onConfirmRestore(RestoreMode.REPLACE) },
+                onDismiss = onDismissPreview,
+            )
+        }
     }
+}
+
+@Composable
+private fun RestoreDialog(
+    preview: BackupPreview,
+    busy: Boolean,
+    onMerge: () -> Unit,
+    onReplace: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalMiruColors.current
+    val title = if (preview.source == BackupSource.WATCHLOOM) {
+        "Import from Watchloom?"
+    } else {
+        "Restore this backup?"
+    }
+    val counts = buildString {
+        append("${preview.titles} ${if (preview.titles == 1) "title" else "titles"}")
+        append(" \u00B7 ${preview.watchedEpisodes} episodes")
+        append(" \u00B7 ${preview.watchedMovies} films")
+        if (preview.lists > 0) append(" \u00B7 ${preview.lists} lists")
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(counts, color = colors.text)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = preview.exportedAt?.let { "Made ${formatExportDate(it)}" }
+                        ?: "No date in this file",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+                preview.appVersion?.let { version ->
+                    Text(
+                        text = "MiruDex $version",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Merge adds these titles and keeps what is already on this phone. " +
+                        "Replace clears the library first.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onMerge, enabled = !busy) { Text("Merge") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+                TextButton(onClick = onReplace, enabled = !busy) {
+                    Text("Replace", color = colors.negative)
+                }
+            }
+        },
+    )
+}
+
+private fun formatExportDate(raw: String): String =
+    runCatching {
+        Instant.parse(raw).atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault()))
+    }.getOrDefault(raw)
+
+private fun formatLastBackup(at: Long?): String {
+    if (at == null) return "Never"
+    val zone = ZoneId.systemDefault()
+    val time = Instant.ofEpochMilli(at).atZone(zone)
+    val date = if (time.toLocalDate() == LocalDate.now(zone)) {
+        "Today"
+    } else {
+        time.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+    }
+    return "$date, ${time.format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))}"
 }
 
 /** Data card actions that need a confirmation before they touch anything. */
@@ -747,13 +895,31 @@ private fun ContinueWatchingPreview() {
 }
 
 @Composable
-private fun BackupCard() {
+private fun BackupCard(
+    state: BackupState,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onPickFolder: () -> Unit,
+    onClearFolder: () -> Unit,
+    onRestoreLatest: () -> Unit,
+    onSetAuto: (Boolean) -> Unit,
+    onBackupNow: () -> Unit,
+) {
     val colors = LocalMiruColors.current
+    val hasFolder = state.folderName != null
+
     MiruCard {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                imageVector = Icons.Rounded.CloudUpload,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(26.dp),
+            )
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Keep a copy of your library",
@@ -761,23 +927,89 @@ private fun BackupCard() {
                     color = colors.text,
                 )
                 Text(
-                    text = "Local files or a Google Drive folder.",
+                    text = "A JSON file anywhere, or a folder for daily backups.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
             }
-            SoonChip()
         }
         RowDivider()
-        SettingsRow(title = "Export backup", enabled = false)
+        SettingsRow(
+            title = "Export backup",
+            subtitle = "A full copy of your library as JSON",
+            icon = Icons.Rounded.CloudDownload,
+            enabled = !state.busy,
+            onClick = onExport,
+        )
         RowDivider()
-        SettingsRow(title = "Import backup", enabled = false)
+        SettingsRow(
+            title = "Import backup",
+            subtitle = "MiruDex or Watchloom, preview first",
+            icon = Icons.Rounded.CloudUpload,
+            enabled = !state.busy,
+            onClick = onImport,
+        )
         RowDivider()
-        SettingsRow(title = "Backup folder", detail = "Not set", enabled = false)
+        SettingsRow(
+            title = "Backup folder",
+            subtitle = state.folderName ?: "No folder chosen",
+            icon = Icons.Rounded.Folder,
+            enabled = !state.busy,
+            onClick = onPickFolder,
+            trailing = if (hasFolder) {
+                {
+                    IconButton(onClick = onClearFolder, enabled = !state.busy) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove backup folder",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
         RowDivider()
-        SettingsRow(title = "Automatic backup", detail = "Off", enabled = false)
+        if (hasFolder) {
+            SettingsRow(
+                title = "Restore latest",
+                subtitle = "The newest file in that folder",
+                icon = Icons.Rounded.SettingsBackupRestore,
+                enabled = !state.busy,
+                onClick = onRestoreLatest,
+            )
+            RowDivider()
+        }
+        SettingsRow(
+            title = "Automatic backup",
+            subtitle = if (hasFolder) "Daily, keeps the last 10" else "Choose a folder first",
+            enabled = hasFolder && !state.busy,
+            onClick = { onSetAuto(!state.autoEnabled) },
+            trailing = {
+                Switch(
+                    checked = state.autoEnabled,
+                    onCheckedChange = null,
+                    enabled = hasFolder && !state.busy,
+                )
+            },
+        )
+        if (hasFolder) {
+            RowDivider()
+            SettingsRow(
+                title = "Back up now",
+                subtitle = "Writes one file into the folder",
+                enabled = !state.busy,
+                onClick = onBackupNow,
+            )
+        }
         RowDivider()
-        SettingsRow(title = "Last backup", detail = "Never", enabled = false)
+        SettingsRow(
+            title = "Last backup",
+            detail = formatLastBackup(state.lastBackupAt),
+            enabled = false,
+        )
     }
 }
 

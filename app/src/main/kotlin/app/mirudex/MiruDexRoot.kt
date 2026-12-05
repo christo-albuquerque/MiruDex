@@ -113,15 +113,18 @@ fun MiruDexRoot(
                         repository = container.tmdbRepository,
                         library = container.libraryRepository,
                         storage = container.storageRepository,
+                        backups = container.backupManager,
                     ),
                 )
                 val tmdbState by settingsViewModel.state.collectAsStateWithLifecycle()
                 val dataState by settingsViewModel.data.collectAsStateWithLifecycle()
+                val backupState by settingsViewModel.backup.collectAsStateWithLifecycle()
                 SettingsScreen(
                     prefs = prefs,
                     versionName = BuildConfig.VERSION_NAME,
                     tmdbState = tmdbState,
                     dataState = dataState,
+                    backupState = backupState,
                     debugBuild = BuildConfig.DEBUG,
                     onSaveKey = settingsViewModel::saveKey,
                     onClearKey = settingsViewModel::clearKey,
@@ -136,6 +139,17 @@ fun MiruDexRoot(
                     onClearAll = settingsViewModel::clearAll,
                     onLoadDemo = settingsViewModel::loadDemo,
                     onDismissMessage = settingsViewModel::dismissMessage,
+                    suggestedBackupName = settingsViewModel::suggestedBackupName,
+                    onExportBackup = settingsViewModel::exportBackup,
+                    onOpenBackup = settingsViewModel::openBackup,
+                    onConfirmRestore = settingsViewModel::confirmRestore,
+                    onDismissPreview = settingsViewModel::dismissPreview,
+                    onChooseFolder = settingsViewModel::chooseFolder,
+                    onClearFolder = settingsViewModel::clearFolder,
+                    onRestoreLatest = settingsViewModel::openLatestBackup,
+                    onSetAutoBackup = settingsViewModel::setAutoBackup,
+                    onBackupNow = settingsViewModel::backupNow,
+                    onDismissBackupMessage = settingsViewModel::dismissBackupMessage,
                     onBack = pop,
                 )
             }

@@ -2,6 +2,9 @@ package app.mirudex
 
 import android.app.Application
 import android.content.Context
+import app.mirudex.backup.AutoBackup
+import app.mirudex.backup.BackupManager
+import app.mirudex.data.BackupPreferences
 import app.mirudex.data.Library
 import app.mirudex.data.LibraryRepository
 import app.mirudex.data.SecureKeyStore
@@ -18,6 +21,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -25,7 +29,8 @@ import okhttp3.OkHttpClient
 class AppContainer(context: Context) {
     val themePreferences = ThemePreferences(context)
     val tmdbPreferences = TmdbPreferences(context)
-    val library = Library.open(context)
+    val backupPreferences = BackupPreferences(context)
+    val library = Library.open(context, BuildConfig.VERSION_NAME)
 
     private val secureKeyStore = SecureKeyStore(context)
 
@@ -46,6 +51,14 @@ class AppContainer(context: Context) {
     val libraryRepository = LibraryRepository(tmdbRepository, library)
 
     val storageRepository = StorageRepository(context.applicationContext, libraryRepository)
+
+    val backupManager = BackupManager(
+        context = context.applicationContext,
+        library = libraryRepository,
+        tmdb = tmdbRepository,
+        theme = themePreferences,
+        prefs = backupPreferences,
+    )
 }
 
 class MiruDexApp : Application() {
@@ -70,5 +83,13 @@ class MiruDexApp : Application() {
             appScope.launch { container.tmdbRepository.ensureDevKey(devKey) }
         }
         appScope.launch { runCatching { container.library.evictStale() } }
+
+        // Re-arm the daily job after an update or a reboot; WorkManager persists it, but this is
+        // cheap and keeps the schedule correct if the preference was toggled while offline.
+        appScope.launch {
+            val enabled = runCatching { container.backupPreferences.autoEnabled.first() }
+                .getOrDefault(false)
+            if (enabled) runCatching { AutoBackup.schedule(this@MiruDexApp, true) }
+        }
     }
 }
