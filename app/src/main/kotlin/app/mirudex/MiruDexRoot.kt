@@ -149,6 +149,8 @@ fun MiruDexRoot(
                     onDismissMessage = settingsViewModel::dismissMessage,
                     suggestedBackupName = settingsViewModel::suggestedBackupName,
                     onExportBackup = settingsViewModel::exportBackup,
+                    suggestedCsvName = settingsViewModel::suggestedCsvName,
+                    onExportCsv = settingsViewModel::exportCsv,
                     onOpenBackup = settingsViewModel::openBackup,
                     onConfirmRestore = settingsViewModel::confirmRestore,
                     onDismissPreview = settingsViewModel::dismissPreview,

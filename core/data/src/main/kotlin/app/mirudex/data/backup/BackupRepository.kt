@@ -13,6 +13,7 @@ import app.mirudex.data.db.TrackedEntity
 import app.mirudex.data.db.WatchEventEntity
 import app.mirudex.data.db.WatchedEpisodeEntity
 import app.mirudex.data.db.WatchedMovieEntity
+import app.mirudex.model.MediaKey
 import app.mirudex.model.MediaType
 import app.mirudex.model.WatchStatus
 import java.time.Instant
@@ -70,6 +71,81 @@ class BackupRepository internal constructor(
     fun autoFileName(zone: ZoneId = ZoneId.systemDefault()): String =
         "mirudex-auto-${Instant.ofEpochMilli(now()).atZone(zone).format(FILE_STAMP)}.json"
 
+    fun csvFileName(day: LocalDate = LocalDate.now()): String =
+        "mirudex-library-${day.format(FILE_DATE)}.csv"
+
+    // --- CSV ----------------------------------------------------------------------
+
+    /**
+     * A flat snapshot for spreadsheets. The newest metadata is not essential here, so this reads
+     * only what the library already holds and never calls TMDB.
+     */
+    suspend fun exportCsv(): String =
+        CsvCodec.encode(collectCsvRows(), Instant.ofEpochMilli(now()).toString())
+
+    fun parseCsv(text: String): CsvParse = CsvCodec.parse(text)
+
+    fun previewCsv(rows: List<CsvRow>, exportedAt: String?): BackupPreview = BackupPreview(
+        source = BackupSource.CSV,
+        exportedAt = exportedAt,
+        appVersion = null,
+        shows = rows.count { it.mediaType == MediaType.TV },
+        movies = rows.count { it.mediaType == MediaType.MOVIE },
+        watchedEpisodes = rows.sumOf { it.watchedEpisodes.size },
+        watchedMovies = rows.count { it.movieWatchedAt != null },
+        lists = rows.flatMap { it.lists }.distinct().size,
+    )
+
+    private suspend fun collectCsvRows(): List<CsvRow> {
+        val titles = dao.titles().associateBy { MediaKey(it.mediaType, it.tmdbId) }
+        val tracked = dao.tracked().associateBy { MediaKey(it.mediaType, it.tmdbId) }
+        val watchedEpisodes = dao.watchedEpisodes().groupBy { MediaKey(it.mediaType, it.tmdbId) }
+        val watchedMovies = dao.watchedMovies().associateBy { MediaKey(it.mediaType, it.tmdbId) }
+
+        val listNames = LinkedHashMap<MediaKey, MutableList<String>>()
+        val listById = dao.lists().associateBy { it.id }
+        dao.listItems().sortedBy { it.sortIndex }.forEach { item ->
+            val name = listById[item.listId]?.name ?: return@forEach
+            val names = listNames.getOrPut(MediaKey(item.mediaType, item.tmdbId)) { mutableListOf() }
+            if (name !in names) names += name
+        }
+
+        val keys = LinkedHashSet<MediaKey>()
+        keys += tracked.keys
+        keys += watchedMovies.keys
+        keys += watchedEpisodes.keys
+        keys += listNames.keys
+
+        return keys.map { key ->
+            val title = titles[key]
+            val row = tracked[key]
+            val watchedMovie = watchedMovies[key]
+            val watched = watchedEpisodes[key].orEmpty()
+            CsvRow(
+                mediaType = key.mediaType,
+                tmdbId = key.tmdbId,
+                title = title?.title ?: "TMDB #${key.tmdbId}",
+                year = title?.year,
+                posterPath = title?.posterPath,
+                status = row?.status ?: if (watched.isNotEmpty() || watchedMovie != null) {
+                    WatchStatus.COMPLETED
+                } else {
+                    WatchStatus.PLAN_TO_WATCH
+                },
+                addedAt = row?.addedAt,
+                lastWatchedAt = row?.lastWatchedAt,
+                nextEpisode = row?.nextEpisode?.let { episode ->
+                    row.nextSeason?.let { season -> ImportedEpisodeRef(season, episode) }
+                },
+                watchedEpisodes = watched
+                    .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+                    .map { ImportedEpisode(it.seasonNumber, it.episodeNumber, it.watchedAt) },
+                movieWatchedAt = watchedMovie?.watchedAt,
+                lists = listNames[key].orEmpty().toList(),
+            )
+        }
+    }
+
     // --- Restore ------------------------------------------------------------------
 
     fun parse(text: String): BackupParse = BackupCodec.parse(text)
@@ -122,11 +198,11 @@ class BackupRepository internal constructor(
         dao.unfetched(limit).map { it.mediaType to it.tmdbId }
 
     /**
-     * Maps a Watchloom export onto the same tables. Titles already on the phone keep their richer
-     * metadata; only missing rows are created. In merge mode an existing status is kept, so a
-     * second import cannot downgrade a show the user is watching.
+     * Maps a parsed import (Watchloom or CSV) onto the same tables. Titles already on the phone
+     * keep their richer metadata; only missing rows are created. In merge mode an existing status
+     * is kept, so a second import cannot downgrade a show the user is watching.
      */
-    suspend fun importWatchloom(data: WatchloomData, mode: RestoreMode): RestoreOutcome {
+    suspend fun importLibrary(data: ImportedLibrary, mode: RestoreMode): RestoreOutcome {
         val existingTracked = if (mode == RestoreMode.MERGE) {
             dao.tracked().associateBy { "${it.mediaType.wire}_${it.tmdbId}" }
         } else {
@@ -144,7 +220,14 @@ class BackupRepository internal constructor(
 
             val ts = now()
             val minimalTitles = data.titles.map { imported ->
-                minimalTitle(imported.mediaType, imported.tmdbId, imported.title, imported.posterPath, ts)
+                minimalTitle(
+                    imported.mediaType,
+                    imported.tmdbId,
+                    imported.title,
+                    imported.posterPath,
+                    imported.year,
+                    ts,
+                )
             }
             dao.insertTitlesIfAbsent(minimalTitles)
 
@@ -154,7 +237,7 @@ class BackupRepository internal constructor(
                 .flatMap { it.items }
                 .mapNotNull { item ->
                     item.title?.let {
-                        minimalTitle(item.mediaType, item.tmdbId, it, null, ts)
+                        minimalTitle(item.mediaType, item.tmdbId, it, null, null, ts)
                     }
                 }
             if (listTitles.isNotEmpty()) dao.insertTitlesIfAbsent(listTitles)
@@ -172,8 +255,8 @@ class BackupRepository internal constructor(
                     mediaType = imported.mediaType,
                     tmdbId = imported.tmdbId,
                     status = status,
-                    addedAt = existing?.addedAt ?: ts,
-                    lastWatchedAt = existing?.lastWatchedAt,
+                    addedAt = existing?.addedAt ?: imported.addedAt ?: ts,
+                    lastWatchedAt = existing?.lastWatchedAt ?: imported.lastWatchedAt,
                     nextSeason = imported.nextEpisode?.season,
                     nextEpisode = imported.nextEpisode?.episode,
                     nextAirDate = null,
@@ -249,6 +332,59 @@ class BackupRepository internal constructor(
         )
     }
 
+    /**
+     * Turns flat CSV rows back into the same shape Watchloom produces, then reuses the one importer.
+     * A film marked completed without a date is still treated as watched, which is what someone
+     * editing the sheet by hand expects.
+     */
+    suspend fun importCsv(rows: List<CsvRow>, mode: RestoreMode): RestoreOutcome {
+        val ts = now()
+        val titles = rows.map { row ->
+            ImportedTitle(
+                mediaType = row.mediaType,
+                tmdbId = row.tmdbId,
+                title = row.title,
+                posterPath = row.posterPath,
+                status = row.status,
+                watchedEpisodes = row.watchedEpisodes.map { episode ->
+                    ImportedEpisode(
+                        season = episode.season,
+                        episode = episode.episode,
+                        watchedAt = if (episode.watchedAt > 0L) {
+                            episode.watchedAt
+                        } else {
+                            row.lastWatchedAt ?: row.addedAt ?: ts
+                        },
+                    )
+                },
+                movieWatchedAt = row.movieWatchedAt ?: if (
+                    row.mediaType == MediaType.MOVIE && row.status == WatchStatus.COMPLETED
+                ) {
+                    row.lastWatchedAt ?: row.addedAt ?: ts
+                } else {
+                    null
+                },
+                nextEpisode = row.nextEpisode,
+                year = row.year,
+                addedAt = row.addedAt,
+                lastWatchedAt = row.lastWatchedAt,
+            )
+        }
+
+        val listNames = LinkedHashSet<String>()
+        rows.forEach { row -> row.lists.forEach { if (it.isNotBlank()) listNames += it } }
+        val lists = listNames.map { name ->
+            ImportedList(
+                name = name,
+                items = rows.filter { name in it.lists }.map { row ->
+                    ImportedListItem(row.mediaType, row.tmdbId, row.title.ifBlank { null })
+                },
+            )
+        }
+
+        return importLibrary(ImportedLibrary(exportedAt = null, titles = titles, lists = lists), mode)
+    }
+
     // --- Shared -------------------------------------------------------------------
 
     private suspend fun restoreLists(lists: List<BackupList>) {
@@ -303,6 +439,7 @@ class BackupRepository internal constructor(
         tmdbId: Int,
         title: String,
         posterPath: String?,
+        year: Int?,
         now: Long,
     ): TitleEntity = TitleEntity(
         mediaType = mediaType,
@@ -314,7 +451,7 @@ class BackupRepository internal constructor(
         backdropPath = null,
         logoPath = null,
         overview = "",
-        year = null,
+        year = year,
         releaseDate = null,
         showStatus = null,
         totalSeasons = null,

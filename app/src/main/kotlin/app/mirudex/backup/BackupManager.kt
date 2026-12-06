@@ -9,6 +9,7 @@ import app.mirudex.data.TmdbRepository
 import app.mirudex.data.backup.BackupParse
 import app.mirudex.data.backup.BackupPreview
 import app.mirudex.data.backup.BackupSettings
+import app.mirudex.data.backup.CsvParse
 import app.mirudex.data.backup.RestoreMode
 import app.mirudex.data.backup.RestoreOutcome
 import app.mirudex.data.backup.WatchloomParse
@@ -37,6 +38,8 @@ class BackupManager(
 
     fun suggestedName(): String = library.backup.fileName()
 
+    fun suggestedCsvName(): String = library.backup.csvFileName()
+
     suspend fun exportText(): String {
         val appearance = theme.prefs.first()
         return library.backup.export(
@@ -49,9 +52,16 @@ class BackupManager(
         )
     }
 
+    suspend fun exportCsvText(): String = library.backup.exportCsv()
+
     /** Manual export: the user already chose the destination document. */
     suspend fun writeTo(uri: Uri) {
         BackupFiles.write(context, uri, exportText())
+    }
+
+    /** Manual CSV export: a flat file for a spreadsheet, not a full restore point. */
+    suspend fun writeCsvTo(uri: Uri) {
+        BackupFiles.write(context, uri, exportCsvText())
     }
 
     suspend fun open(uri: Uri): BackupOpened {
@@ -65,7 +75,14 @@ class BackupManager(
                 is WatchloomParse.Ok -> BackupOpened.Ok(text, watchloom.data.preview)
                 WatchloomParse.Newer -> BackupOpened.Failed(BackupFailure.NEWER)
                 WatchloomParse.Empty -> BackupOpened.Failed(BackupFailure.EMPTY)
-                WatchloomParse.Invalid -> BackupOpened.Failed(BackupFailure.INVALID)
+                WatchloomParse.Invalid -> when (val csv = library.backup.parseCsv(text)) {
+                    is CsvParse.Ok -> BackupOpened.Ok(
+                        text,
+                        library.backup.previewCsv(csv.rows, csv.exportedAt),
+                    )
+                    CsvParse.Invalid -> BackupOpened.Failed(BackupFailure.INVALID)
+                    CsvParse.Empty -> BackupOpened.Failed(BackupFailure.EMPTY)
+                }
             }
         }
     }
@@ -80,7 +97,11 @@ class BackupManager(
         }
         val watchloom = library.backup.parseWatchloom(text)
         if (watchloom is WatchloomParse.Ok) {
-            return library.backup.importWatchloom(watchloom.data, mode)
+            return library.backup.importLibrary(watchloom.data, mode)
+        }
+        val csv = library.backup.parseCsv(text)
+        if (csv is CsvParse.Ok) {
+            return library.backup.importCsv(csv.rows, mode)
         }
         return null
     }

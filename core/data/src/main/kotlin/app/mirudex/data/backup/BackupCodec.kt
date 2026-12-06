@@ -215,7 +215,7 @@ object BackupCodec {
         }
 
         if (titles.isEmpty() && lists.isEmpty()) return WatchloomParse.Empty
-        return WatchloomParse.Ok(WatchloomData(exportedAt, titles, lists))
+        return WatchloomParse.Ok(ImportedLibrary(exportedAt, titles, lists))
     }
 
     private fun statusOf(raw: String?): WatchStatus = when (raw) {

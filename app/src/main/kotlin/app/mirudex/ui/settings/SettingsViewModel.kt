@@ -182,6 +182,8 @@ class SettingsViewModel(
 
     fun suggestedBackupName(): String = backups.suggestedName()
 
+    fun suggestedCsvName(): String = backups.suggestedCsvName()
+
     fun refreshBackup() {
         viewModelScope.launch {
             val folder = runCatching { backups.folderName() }.getOrNull()
@@ -200,6 +202,19 @@ class SettingsViewModel(
             val message = runCatching { backups.writeTo(uri) }
                 .fold(
                     onSuccess = { "Backup saved." },
+                    onFailure = { "Could not write that file." },
+                )
+            backupState.update { it.copy(busy = false, message = message) }
+        }
+    }
+
+    fun exportCsv(uri: Uri) {
+        if (backupState.value.busy) return
+        viewModelScope.launch {
+            backupState.update { it.copy(busy = true) }
+            val message = runCatching { backups.writeCsvTo(uri) }
+                .fold(
+                    onSuccess = { "CSV saved." },
                     onFailure = { "Could not write that file." },
                 )
             backupState.update { it.copy(busy = false, message = message) }

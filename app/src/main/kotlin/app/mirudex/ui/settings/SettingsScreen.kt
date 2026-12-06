@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -110,6 +111,8 @@ fun SettingsScreen(
     onDismissMessage: () -> Unit,
     suggestedBackupName: () -> String,
     onExportBackup: (Uri) -> Unit,
+    suggestedCsvName: () -> String,
+    onExportCsv: (Uri) -> Unit,
     onOpenBackup: (Uri) -> Unit,
     onConfirmRestore: (RestoreMode) -> Unit,
     onDismissPreview: () -> Unit,
@@ -127,6 +130,10 @@ fun SettingsScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri -> if (uri != null) onExportBackup(uri) }
+
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> if (uri != null) onExportCsv(uri) }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -206,7 +213,17 @@ fun SettingsScreen(
                     BackupCard(
                         state = backupState,
                         onExport = { exportLauncher.launch(suggestedBackupName()) },
-                        onImport = { importLauncher.launch(arrayOf("application/json")) },
+                        onExportCsv = { csvLauncher.launch(suggestedCsvName()) },
+                        onImport = {
+                            importLauncher.launch(
+                                arrayOf(
+                                    "application/json",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "text/plain",
+                                ),
+                            )
+                        },
                         onPickFolder = { folderLauncher.launch(null) },
                         onClearFolder = onClearFolder,
                         onRestoreLatest = onRestoreLatest,
@@ -260,10 +277,10 @@ private fun RestoreDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalMiruColors.current
-    val title = if (preview.source == BackupSource.WATCHLOOM) {
-        "Import from Watchloom?"
-    } else {
-        "Restore this backup?"
+    val title = when (preview.source) {
+        BackupSource.WATCHLOOM -> "Import from Watchloom?"
+        BackupSource.CSV -> "Import this CSV?"
+        BackupSource.MIRUDEX -> "Restore this backup?"
     }
     val counts = buildString {
         append("${preview.titles} ${if (preview.titles == 1) "title" else "titles"}")
@@ -898,6 +915,7 @@ private fun ContinueWatchingPreview() {
 private fun BackupCard(
     state: BackupState,
     onExport: () -> Unit,
+    onExportCsv: () -> Unit,
     onImport: () -> Unit,
     onPickFolder: () -> Unit,
     onClearFolder: () -> Unit,
@@ -927,7 +945,7 @@ private fun BackupCard(
                     color = colors.text,
                 )
                 Text(
-                    text = "A JSON file anywhere, or a folder for daily backups.",
+                    text = "A JSON or CSV file anywhere, or a folder for daily backups.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -943,8 +961,16 @@ private fun BackupCard(
         )
         RowDivider()
         SettingsRow(
+            title = "Export CSV",
+            subtitle = "A spreadsheet of titles and progress",
+            icon = Icons.Rounded.TableChart,
+            enabled = !state.busy,
+            onClick = onExportCsv,
+        )
+        RowDivider()
+        SettingsRow(
             title = "Import backup",
-            subtitle = "MiruDex or Watchloom, preview first",
+            subtitle = "MiruDex, Watchloom or CSV, preview first",
             icon = Icons.Rounded.CloudUpload,
             enabled = !state.busy,
             onClick = onImport,

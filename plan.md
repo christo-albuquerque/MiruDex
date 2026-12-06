@@ -26,28 +26,28 @@ GitHub under the MIT licence.
 | Theme | **Dark only**. Theme + accent are runtime state: changing an accent in Settings recolours the app **instantly**, no Activity recreate, no restart. Light/system can be added later without re-plumbing. |
 | Gestures | **No swipe actions.** Buttons and detail actions only. |
 | Rewatch | **Not implemented now.** Schema stays rewatch-friendly so it can be added without migration pain. |
-| Backup & Restore | **Built (batch 5).** Versioned JSON export/import, SAF folder for daily auto backups, Watchloom import. |
+| Backup & Restore | **Built (batches 5–7).** Versioned JSON export/import, CSV export/import, SAF folder for daily auto backups, Watchloom import. |
 | Notifications | **Not built.** Settings shows a "Notifications" card with a disabled placeholder. |
 | Lists | **Built (batch 6).** Create/rename/recolour/delete, add from a detail page, per-title ordering, part of backup. |
-| Import | Watchloom export built in batch 5; TV Time GDPR later. |
+| Import | Watchloom and MiruDex CSV built; TV Time GDPR is not planned. |
 | Google Drive | Built in batch 5 as SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
 | TMDB key | User-supplied in Settings. Dev key for local testing is a **v3 api key** at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt`. Never commit it, never hardcode it in release, never echo it. |
 | Distribution | Sideloaded debug/release APK over wireless ADB. No Play Store. |
 
 ## Scope
 
-### Now (batches 0–6)
+### Now (batches 0–7)
 - Home page with rails, hero, search, detail, add/remove watchlist, mark watched, undo.
 - Local Room catalog for tracked titles so the app works offline after the first fetch.
 - TMDB key management, search, trending, discover rows, where-to-watch, cast.
 - Simple episode tracking: watched/unwatched, next episode, mark season, mark all before.
 - Settings: appearance (accent), TMDB key, data/storage info, About with TMDB attribution, and
-  Backup & Restore (file export/import, SAF folder, daily backups, Watchloom import).
+  Backup & Restore (JSON and CSV export/import, SAF folder, daily backups, Watchloom import).
 - Stats: episodes, hours, shows, movies, last 7 days.
 - Custom Lists: create, rename, recolour, delete, add from detail, reorder, included in backup.
+- CSV export/import of the whole library for spreadsheets and other apps.
 
 ### Later
-- CSV export, TV Time GDPR import.
 - Rewatch (optional), local airing reminders, calendar view, light theme.
 - Baseline profile + macrobenchmark, release CI, in-app updater (optional).
 
@@ -532,10 +532,26 @@ button and Home's bookmarks icon + **My Lists** rail; the `rememberSaveable` scr
 (toggle and inline create-and-add), rail, reorder, recolour, remove, delete, empty states, and the
 list surviving a force-stop.
 
-### Later batches
-7. Rewatch (if wanted), local airing reminders (+ calendar).
-8. Baseline profile, macrobenchmark, release signing/CI, optional updater.
-9. CSV export, TV Time GDPR import.
+### Batch 7 — CSV export/import
+1. A flat RFC 4180 CSV, one row per title, readable in any spreadsheet.
+2. Export every tracked title, its status, dates, next episode, watched episodes and list names.
+3. Import that CSV back (same format), reusing the Watchloom importer with Merge or Replace.
+4. Keep the JSON backup as the authoritative restore point; the CSV is a portable copy.
+
+**Shipped (2026-12-06):** `CsvFormat.kt` holds `CsvRow`, `CsvParse` and `CsvCodec` (header,
+RFC 4180 reader/writer, `;`-delimited episode and list cells with escaping). `BackupRepository`
+gained `exportCsv`, `parseCsv`, `previewCsv` and `importCsv`; the shared import path was renamed
+`importLibrary` and now carries `year`, `addedAt` and `lastWatchedAt` from the file. Settings has an
+**Export CSV** row and the import picker accepts JSON, CSV and plain text; the preview names the
+source. 87 tests, all green (7 CSV codec tests); verified on `fluxtest`: export to Download (762 B,
+4 titles, 5 episodes, Weekend list) → import preview ("Import this CSV?", 4 titles · 5 episodes ·
+1 list) → Merge reported "Restored 4 titles." TV Time GDPR import was dropped at the user's request.
+
+### Dropped
+- Rewatch, local airing reminders and the calendar view were dropped at the user's request.
+- Baseline profile, macrobenchmark, release CI and the updater were dropped at the user's request.
+- TV Time GDPR import was dropped; CSV is the portable interchange format.
+
 
 ## Secrets
 

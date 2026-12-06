@@ -159,7 +159,7 @@ data class BackupListItem(
 /** Merge keeps what is on the phone and lets the file win where both hold a row. */
 enum class RestoreMode { MERGE, REPLACE }
 
-enum class BackupSource { MIRUDEX, WATCHLOOM }
+enum class BackupSource { MIRUDEX, WATCHLOOM, CSV }
 
 /** What the import confirmation shows before anything is written. */
 data class BackupPreview(
@@ -189,8 +189,8 @@ sealed interface BackupParse {
     data object Empty : BackupParse
 }
 
-/** A parsed Watchloom account export, reduced to the fields MiruDex can store. */
-data class WatchloomData(
+/** A parsed import from any source, reduced to the fields MiruDex can store. */
+data class ImportedLibrary(
     val exportedAt: String?,
     val titles: List<ImportedTitle>,
     val lists: List<ImportedList>,
@@ -217,6 +217,10 @@ data class ImportedTitle(
     val watchedEpisodes: List<ImportedEpisode>,
     val movieWatchedAt: Long?,
     val nextEpisode: ImportedEpisodeRef?,
+    /** Present in a CSV; an older export or Watchloom leaves these null. */
+    val year: Int? = null,
+    val addedAt: Long? = null,
+    val lastWatchedAt: Long? = null,
 )
 
 data class ImportedEpisode(
@@ -237,7 +241,7 @@ data class ImportedListItem(
 )
 
 sealed interface WatchloomParse {
-    data class Ok(val data: WatchloomData) : WatchloomParse
+    data class Ok(val data: ImportedLibrary) : WatchloomParse
     data object Invalid : WatchloomParse
     data object Newer : WatchloomParse
     data object Empty : WatchloomParse
