@@ -61,11 +61,16 @@ interface CatalogDao {
     )
     suspend fun touch(mediaType: MediaType, tmdbId: Int, now: Long)
 
-    /** Keys older than [cutoff] that are not on the watchlist; the eviction candidates. */
+    /**
+     * Keys older than [cutoff] that are neither tracked nor kept in a custom list; the eviction
+     * candidates. List titles are user data, so they stay even when untracked.
+     */
     @Query(
         "SELECT mediaType, tmdbId FROM title WHERE lastAccessedAt < :cutoff AND NOT EXISTS (" +
             "SELECT 1 FROM tracked WHERE tracked.mediaType = title.mediaType " +
-            "AND tracked.tmdbId = title.tmdbId)",
+            "AND tracked.tmdbId = title.tmdbId) AND NOT EXISTS (" +
+            "SELECT 1 FROM list_item WHERE list_item.mediaType = title.mediaType " +
+            "AND list_item.tmdbId = title.tmdbId)",
     )
     suspend fun expiredKeys(cutoff: Long): List<TitleKey>
 

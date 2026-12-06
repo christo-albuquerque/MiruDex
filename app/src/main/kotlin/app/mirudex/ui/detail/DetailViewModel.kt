@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.mirudex.data.LibraryRepository
+import app.mirudex.model.CustomList
 import app.mirudex.model.Episode
 import app.mirudex.model.EpisodeKey
 import app.mirudex.model.ImageConfig
@@ -34,6 +35,9 @@ data class DetailUiState(
     val nextEpisode: Episode? = null,
     val addingToWatchlist: Boolean = false,
     val seasonProgress: Pair<Int, Int>? = null,
+    val lists: List<CustomList> = emptyList(),
+    val listIds: Set<Long> = emptySet(),
+    val listNotice: String? = null,
     val message: String? = null,
 ) {
     val onWatchlist: Boolean get() = tracked != null
@@ -60,6 +64,16 @@ class DetailViewModel(
 
     init {
         load()
+        viewModelScope.launch {
+            library.lists.observeLists().collect { lists ->
+                _state.value = _state.value.copy(lists = lists)
+            }
+        }
+        viewModelScope.launch {
+            library.lists.observeMembership(mediaType, tmdbId).collect { ids ->
+                _state.value = _state.value.copy(listIds = ids)
+            }
+        }
     }
 
     fun load() {
@@ -178,6 +192,28 @@ class DetailViewModel(
 
     fun unmarkMovie() {
         viewModelScope.launch { library.tracking.unmarkMovie(mediaType, tmdbId) }
+    }
+
+    /** Toggles this title in one list; the membership flow redraws the sheet's checks. */
+    fun toggleList(listId: Long) {
+        viewModelScope.launch { library.lists.toggle(listId, mediaType, tmdbId) }
+    }
+
+    fun createList(name: String, color: Long) {
+        viewModelScope.launch {
+            val id = library.lists.createAndAdd(name, color, mediaType, tmdbId)
+            _state.value = _state.value.copy(
+                listNotice = if (id == null) {
+                    "That list name is already taken."
+                } else {
+                    "Created \u201C${name.trim()}\u201D."
+                },
+            )
+        }
+    }
+
+    fun clearListNotice() {
+        _state.value = _state.value.copy(listNotice = null)
     }
 
     /** Pulls a season on demand when the user expands it before an add has finished. */

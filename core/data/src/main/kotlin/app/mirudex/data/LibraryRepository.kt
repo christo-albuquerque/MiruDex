@@ -18,6 +18,7 @@ class LibraryRepository(
     val catalog: CatalogRepository get() = library.catalog
     val tracking: TrackingRepository get() = library.tracking
     val home: HomeRepository get() = library.home
+    val lists: ListRepository get() = library.lists
     val stats: StatsRepository get() = library.stats
     val maintenance: MaintenanceRepository get() = library.maintenance
     val backup: BackupRepository get() = library.backup

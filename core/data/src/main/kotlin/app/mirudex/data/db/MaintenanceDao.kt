@@ -20,7 +20,9 @@ interface MaintenanceDao {
     @Query(
         "SELECT COUNT(*) FROM title WHERE NOT EXISTS (" +
             "SELECT 1 FROM tracked WHERE tracked.mediaType = title.mediaType " +
-            "AND tracked.tmdbId = title.tmdbId)",
+            "AND tracked.tmdbId = title.tmdbId) AND NOT EXISTS (" +
+            "SELECT 1 FROM list_item WHERE list_item.mediaType = title.mediaType " +
+            "AND list_item.tmdbId = title.tmdbId)",
     )
     suspend fun untrackedTitleCount(): Int
 
@@ -41,9 +43,17 @@ interface MaintenanceDao {
     @Query(
         "DELETE FROM title WHERE NOT EXISTS (" +
             "SELECT 1 FROM tracked WHERE tracked.mediaType = title.mediaType " +
-            "AND tracked.tmdbId = title.tmdbId)",
+            "AND tracked.tmdbId = title.tmdbId) AND NOT EXISTS (" +
+            "SELECT 1 FROM list_item WHERE list_item.mediaType = title.mediaType " +
+            "AND list_item.tmdbId = title.tmdbId)",
     )
     suspend fun deleteUntrackedTitles()
+
+    @Query("DELETE FROM list_item")
+    suspend fun clearListItems()
+
+    @Query("DELETE FROM list")
+    suspend fun clearLists()
 
     @Query("DELETE FROM watch_event")
     suspend fun clearEvents()

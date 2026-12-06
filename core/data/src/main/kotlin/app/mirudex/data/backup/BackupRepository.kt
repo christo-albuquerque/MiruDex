@@ -144,32 +144,20 @@ class BackupRepository internal constructor(
 
             val ts = now()
             val minimalTitles = data.titles.map { imported ->
-                TitleEntity(
-                    mediaType = imported.mediaType,
-                    tmdbId = imported.tmdbId,
-                    title = imported.title.ifBlank { "TMDB #${imported.tmdbId}" },
-                    originalTitle = null,
-                    tagline = null,
-                    posterPath = imported.posterPath,
-                    backdropPath = null,
-                    logoPath = null,
-                    overview = "",
-                    year = null,
-                    releaseDate = null,
-                    showStatus = null,
-                    totalSeasons = null,
-                    episodeCount = null,
-                    runtimeMinutes = null,
-                    rating = 0.0,
-                    voteCount = 0,
-                    genres = emptyList(),
-                    cast = emptyList(),
-                    availability = null,
-                    lastFetchedAt = 0,
-                    lastAccessedAt = ts,
-                )
+                minimalTitle(imported.mediaType, imported.tmdbId, imported.title, imported.posterPath, ts)
             }
             dao.insertTitlesIfAbsent(minimalTitles)
+
+            // A Watchloom list can name a title that is not tracked anywhere. Create a placeholder
+            // so the list has a name and poster before the background TMDB refresh reaches it.
+            val listTitles = data.lists
+                .flatMap { it.items }
+                .mapNotNull { item ->
+                    item.title?.let {
+                        minimalTitle(item.mediaType, item.tmdbId, it, null, ts)
+                    }
+                }
+            if (listTitles.isNotEmpty()) dao.insertTitlesIfAbsent(listTitles)
 
             val trackedRows = ArrayList<TrackedEntity>(data.titles.size)
             val episodeRows = ArrayList<WatchedEpisodeEntity>()
@@ -309,6 +297,37 @@ class BackupRepository internal constructor(
         dao.clearWatchedEpisodes()
         dao.clearTracked()
     }
+
+    private fun minimalTitle(
+        mediaType: MediaType,
+        tmdbId: Int,
+        title: String,
+        posterPath: String?,
+        now: Long,
+    ): TitleEntity = TitleEntity(
+        mediaType = mediaType,
+        tmdbId = tmdbId,
+        title = title.ifBlank { "TMDB #$tmdbId" },
+        originalTitle = null,
+        tagline = null,
+        posterPath = posterPath,
+        backdropPath = null,
+        logoPath = null,
+        overview = "",
+        year = null,
+        releaseDate = null,
+        showStatus = null,
+        totalSeasons = null,
+        episodeCount = null,
+        runtimeMinutes = null,
+        rating = 0.0,
+        voteCount = 0,
+        genres = emptyList(),
+        cast = emptyList(),
+        availability = null,
+        lastFetchedAt = 0,
+        lastAccessedAt = now,
+    )
 
     private suspend fun watchedEpisodeKeys(): Set<EpisodeRef> =
         dao.watchedEpisodes().map {

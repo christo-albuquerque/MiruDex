@@ -22,6 +22,10 @@ import app.mirudex.ui.detail.DetailScreen
 import app.mirudex.ui.detail.DetailViewModel
 import app.mirudex.ui.home.HomeScreen
 import app.mirudex.ui.home.HomeViewModel
+import app.mirudex.ui.lists.ListDetailScreen
+import app.mirudex.ui.lists.ListDetailViewModel
+import app.mirudex.ui.lists.ListsScreen
+import app.mirudex.ui.lists.ListsViewModel
 import app.mirudex.ui.search.SearchScreen
 import app.mirudex.ui.search.SearchViewModel
 import app.mirudex.ui.settings.LicencesScreen
@@ -37,6 +41,8 @@ sealed interface Screen {
     data object Search : Screen
     data object Stats : Screen
     data object Licences : Screen
+    data object Lists : Screen
+    data class ListDetail(val listId: Long) : Screen
     data class Detail(val mediaType: MediaType, val tmdbId: Int) : Screen
 }
 
@@ -84,6 +90,8 @@ fun MiruDexRoot(
                     onOpenSearch = { stack.add(Screen.Search) },
                     onOpenSettings = { stack.add(Screen.Settings) },
                     onOpenStats = { stack.add(Screen.Stats) },
+                    onOpenLists = { stack.add(Screen.Lists) },
+                    onOpenList = { stack.add(Screen.ListDetail(it)) },
                     onOpenDetail = { mediaType, tmdbId ->
                         stack.add(Screen.Detail(mediaType, tmdbId))
                     },
@@ -170,6 +178,35 @@ fun MiruDexRoot(
                 onBack = pop,
             )
 
+            Screen.Lists -> {
+                val listsViewModel: ListsViewModel = viewModel(
+                    factory = ListsViewModel.factory(container.libraryRepository),
+                )
+                ListsScreen(
+                    viewModel = listsViewModel,
+                    onBack = pop,
+                    onOpenList = { stack.add(Screen.ListDetail(it)) },
+                )
+            }
+
+            is Screen.ListDetail -> {
+                val listViewModel: ListDetailViewModel = viewModel(
+                    key = "list-${screen.listId}",
+                    factory = ListDetailViewModel.factory(
+                        library = container.libraryRepository,
+                        listId = screen.listId,
+                    ),
+                )
+                ListDetailScreen(
+                    viewModel = listViewModel,
+                    onBack = pop,
+                    onBrowse = { stack.add(Screen.Search) },
+                    onOpenDetail = { mediaType, tmdbId ->
+                        stack.add(Screen.Detail(mediaType, tmdbId))
+                    },
+                )
+            }
+
             is Screen.Detail -> {
                 val detailViewModel: DetailViewModel = viewModel(
                     key = "detail-${screen.mediaType.wire}-${screen.tmdbId}",
@@ -191,8 +228,9 @@ fun MiruDexRoot(
 
 private fun depth(screen: Screen): Int = when (screen) {
     Screen.Home -> 0
-    Screen.Settings, Screen.Search, Screen.Stats, Screen.Licences -> 1
-    is Screen.Detail -> 2
+    Screen.Settings, Screen.Search, Screen.Stats, Screen.Licences, Screen.Lists -> 1
+    is Screen.ListDetail -> 2
+    is Screen.Detail -> 3
 }
 
 /**
@@ -215,6 +253,8 @@ private fun encodeScreen(screen: Screen): String = when (screen) {
     Screen.Search -> "search"
     Screen.Stats -> "stats"
     Screen.Licences -> "licences"
+    Screen.Lists -> "lists"
+    is Screen.ListDetail -> "list:${screen.listId}"
     is Screen.Detail -> "detail:${screen.mediaType.wire}:${screen.tmdbId}"
 }
 
@@ -224,6 +264,10 @@ private fun decodeScreen(code: String): Screen? {
     if (code == "search") return Screen.Search
     if (code == "stats") return Screen.Stats
     if (code == "licences") return Screen.Licences
+    if (code == "lists") return Screen.Lists
+    if (code.startsWith("list:")) {
+        return code.removePrefix("list:").toLongOrNull()?.let(Screen::ListDetail)
+    }
     val parts = code.split(':')
     if (parts.size != 3 || parts[0] != "detail") return null
     val mediaType = MediaType.fromWire(parts[1]) ?: return null

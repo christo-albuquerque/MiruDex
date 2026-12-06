@@ -113,6 +113,7 @@ object BackupCodec {
     private data class RawListItem(
         val tmdbId: Int? = null,
         val mediaType: String? = null,
+        val title: String? = null,
     )
 
     private val trackingId = Regex("^(tv|movie)_(\\d{1,9})$")
@@ -204,7 +205,11 @@ object BackupCodec {
             val items = list.items.mapNotNull { item ->
                 val type = item.mediaType?.let(MediaType::fromWire) ?: return@mapNotNull null
                 val id = item.tmdbId?.takeIf(::isTmdbId) ?: return@mapNotNull null
-                ImportedListItem(type, id)
+                ImportedListItem(
+                    mediaType = type,
+                    tmdbId = id,
+                    title = item.title?.trim()?.take(200)?.takeIf { it.isNotEmpty() },
+                )
             }
             ImportedList(name, items)
         }

@@ -229,7 +229,12 @@ data class ImportedEpisodeRef(val season: Int, val episode: Int)
 
 data class ImportedList(val name: String, val items: List<ImportedListItem>)
 
-data class ImportedListItem(val mediaType: MediaType, val tmdbId: Int)
+/** The title is optional; when present it lets an import show a name before TMDB is reached. */
+data class ImportedListItem(
+    val mediaType: MediaType,
+    val tmdbId: Int,
+    val title: String? = null,
+)
 
 sealed interface WatchloomParse {
     data class Ok(val data: WatchloomData) : WatchloomParse

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.mirudex.data.LibraryRepository
 import app.mirudex.data.TmdbRepository
+import app.mirudex.model.CustomList
 import app.mirudex.model.HomeCard
 import app.mirudex.model.HomeFeed
 import app.mirudex.model.ImageConfig
@@ -40,6 +41,7 @@ sealed interface HomeUndo {
 
 data class HomeUiState(
     val feed: HomeFeed = HomeFeed(),
+    val lists: List<CustomList> = emptyList(),
     val loading: Boolean = true,
     val trending: List<TitleSummary> = emptyList(),
     val popular: List<TitleSummary> = emptyList(),
@@ -71,6 +73,11 @@ class HomeViewModel(
         viewModelScope.launch {
             library.home.observeFeed().collect { feed ->
                 _state.update { it.copy(feed = feed, loading = false) }
+            }
+        }
+        viewModelScope.launch {
+            library.lists.observeLists().collect { lists ->
+                _state.update { it.copy(lists = lists) }
             }
         }
         viewModelScope.launch {

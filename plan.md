@@ -10,7 +10,8 @@ GitHub under the MIT licence.
 - Android only, `minSdk 26`, `targetSdk`/`compileSdk 36`
 - Licence: **MIT**, copyright © 2026 Christopher Albuquerque
 - Status: batch 0 (scaffold, theme engine, shell) built 2026-12-01; batch 1 (TMDB client, key,
-  search, detail) built 2026-12-02; batch 2 next.
+  search, detail) built 2026-12-02; batches 2–5 through 2026-12-06; batch 6 (Custom Lists)
+  built 2026-12-06.
 
 ## Decisions
 
@@ -27,7 +28,7 @@ GitHub under the MIT licence.
 | Rewatch | **Not implemented now.** Schema stays rewatch-friendly so it can be added without migration pain. |
 | Backup & Restore | **Built (batch 5).** Versioned JSON export/import, SAF folder for daily auto backups, Watchloom import. |
 | Notifications | **Not built.** Settings shows a "Notifications" card with a disabled placeholder. |
-| Lists | Schema exists from batch 2; UI is a later batch. |
+| Lists | **Built (batch 6).** Create/rename/recolour/delete, add from a detail page, per-title ordering, part of backup. |
 | Import | Watchloom export built in batch 5; TV Time GDPR later. |
 | Google Drive | Built in batch 5 as SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
 | TMDB key | User-supplied in Settings. Dev key for local testing is a **v3 api key** at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt`. Never commit it, never hardcode it in release, never echo it. |
@@ -35,7 +36,7 @@ GitHub under the MIT licence.
 
 ## Scope
 
-### Now (batches 0–5)
+### Now (batches 0–6)
 - Home page with rails, hero, search, detail, add/remove watchlist, mark watched, undo.
 - Local Room catalog for tracked titles so the app works offline after the first fetch.
 - TMDB key management, search, trending, discover rows, where-to-watch, cast.
@@ -43,10 +44,10 @@ GitHub under the MIT licence.
 - Settings: appearance (accent), TMDB key, data/storage info, About with TMDB attribution, and
   Backup & Restore (file export/import, SAF folder, daily backups, Watchloom import).
 - Stats: episodes, hours, shows, movies, last 7 days.
+- Custom Lists: create, rename, recolour, delete, add from detail, reorder, included in backup.
 
 ### Later
-- Custom Lists UI, CSV export, TV Time GDPR import.
-- Custom Lists UI.
+- CSV export, TV Time GDPR import.
 - Rewatch (optional), local airing reminders, calendar view, light theme.
 - Baseline profile + macrobenchmark, release CI, in-app updater (optional).
 
@@ -150,7 +151,7 @@ watched_movie    PK (mediaType, tmdbId)  watchedAt
 watch_event      PK id, (mediaType, tmdbId, seasonNumber?, episodeNumber?, watchedAt)
                  append-only; Recently Watched + weekly stats + streak
 
-list             PK id, name, color, sortIndex, createdAt          -- schema now, UI later
+list             PK id, name, color, sortIndex, createdAt          -- built in batch 6
 list_item        PK (listId, mediaType, tmdbId), addedAt, sortIndex
 ```
 
@@ -238,20 +239,23 @@ Deliberately simple and derived, not a state machine:
 ### Home (single page)
 
 ```
-[MiruDex mark]   [ 🔍  Search shows and movies… ]   [gear]
+[MiruDex mark]   [ 🔍  Search shows and movies… ]   [lists] [gear]
 ```
 
-- Search pill centred, takes the remaining width. Tapping expands a full-screen search surface
-  (same pill at top, keyboard focused), not a new activity.
+- Search pill centred, takes the remaining width. The bookmarks icon opens the Lists screen; the
+  gear opens Settings.
+- Tapping the search pill expands a full-screen search surface (same pill at top, keyboard focused),
+  not a new activity.
 - `LazyColumn` of rails with `contentType` per rail:
   1. Hero: most recent in-progress title — full-bleed backdrop, gradient scrim, title logo (fallback
      to text), `S3 E4 · Episode title`, progress bar, primary check button.
   2. **Continue Watching** — 16:9 landscape cards, progress, episode chip, "mark next" button.
   3. **Up Next** — aired next episodes, sorted by air date, day chip.
   4. **My Watchlist** — 2:3 posters, horizontal.
-  5. **Airing This Week** — if data exists.
-  6. **Trending Now** / **New & Popular** — network rows; skeleton while loading, hidden offline.
-  7. **Recently Watched** — from `watch_event`.
+  5. **My Lists** — custom-list covers (2×2 poster collage or tinted fallback), only when lists exist.
+  6. **Airing This Week** — if data exists.
+  7. **Trending Now** / **New & Popular** — network rows; skeleton while loading, hidden offline.
+  8. **Recently Watched** — from `watch_event`.
 - Empty states: no key → "Add your TMDB key" card → Settings; no titles → "Find something to watch"
   with trending; offline with cache → local rails only, small offline chip.
 - Watchlist sort/filter sheet: recently watched, date added, alphabetical; All/TV/Movies; status.
@@ -292,6 +296,20 @@ Pushed, grouped cards:
 
 Episodes watched, movies watched, total hours, shows tracking, episodes this week, 7-day bar chart
 from `watch_event`. One screen, Canvas bars, no chart library.
+
+### Lists (built in batch 6)
+
+Reached from the bookmarks icon in the Home top bar and the Home **My Lists** rail. The Lists screen
+is a 2-column grid of cover cards (2×2 poster collage, or a tinted icon when a list has no cached
+posters), each with a three-dot menu for Rename, Colour and Delete; a `＋` in the header creates one.
+List detail is a poster grid with a per-title menu (Move up / Move down / Remove from list) and the
+same header menu; order is saved automatically. A title's detail page has an **Add to list** button
+(labelled **In N lists** once a member) opening a bottom sheet of instant toggles plus an inline
+"New list". Names are unique per phone, case-insensitively; blank or duplicate names are rejected.
+List colours are independent of the app accent. Lists and their items are user data: they survive
+"clear cached details", are included in backups, and are only removed by "clear all data" or by
+deleting the list. Watchloom list-only entries get a minimal placeholder title so the screen has a
+name until the TMDB refresh fills it in.
 
 ## Backup & Restore (built in batch 5)
 
@@ -492,10 +510,32 @@ pick + auto backup (`mirudex-auto-20261205-2333.json`), Watchloom Replace and Me
 preserved, no duplicate episodes/lists), clear all data → Restore latest restored 4 titles + 5
 episodes.
 
+### Batch 6 — Custom Lists
+1. List models and pure ordering/preview rules in `:core:model`.
+2. `ListDao` joins and `ListRepository` (create, rename, recolour, delete, membership, reorder,
+   create-and-add) exposed through `Library`.
+3. Lists screen (grid, create/rename/colour/delete dialogs), list detail (poster grid, move/remove),
+   and an "Add to list" sheet on detail with inline create.
+4. Home bookmarks icon and **My Lists** rail; navigation entries for Lists / ListDetail.
+5. Keep list titles through cache clears; include lists in backup; Watchloom list-only placeholders.
+
+**Shipped (2026-12-06):** `Lists.kt` (`ListEntry`, `CustomList`, `CustomListDetail`, `ListRules`
+preview/move helpers, 5 tests). `ListDao` gained list CRUD, case-insensitive unique-name lookups,
+ordering and `ListItemRow` joins; `ListRepository` wraps them with an injected clock and
+`toggle`/`move` (rewrites `sortIndex` 0..n−1). `MaintenanceDao` keeps titles referenced by a
+`list_item` when clearing cached details, and `clearAll` now empties lists and list items. Backup
+already carried `lists`; Watchloom import maps by name, creates placeholder titles for list-only
+entries, and restore recreates lists and their items. UI: `ListsScreen`, `ListDetailScreen`,
+`AddToListSheet`, shared dialogs, `ListCover` collage and `ListPalette`; detail's **Add to list**
+button and Home's bookmarks icon + **My Lists** rail; the `rememberSaveable` screen stack learned
+`lists` and `list:<id>`. 80 tests, all green. Verified on `fluxtest`: create, add from detail
+(toggle and inline create-and-add), rail, reorder, recolour, remove, delete, empty states, and the
+list surviving a force-stop.
+
 ### Later batches
-6. Custom Lists UI.
 7. Rewatch (if wanted), local airing reminders (+ calendar).
 8. Baseline profile, macrobenchmark, release signing/CI, optional updater.
+9. CSV export, TV Time GDPR import.
 
 ## Secrets
 

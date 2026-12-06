@@ -17,6 +17,7 @@ class Library internal constructor(
     val catalog = CatalogRepository(db)
     val tracking = TrackingRepository(db, catalog)
     val home = HomeRepository(db)
+    val lists = ListRepository(db)
     val stats = StatsRepository(db)
     val maintenance = MaintenanceRepository(db)
     val backup = BackupRepository(db, appVersion)

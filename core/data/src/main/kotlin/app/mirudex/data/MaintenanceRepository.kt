@@ -27,6 +27,8 @@ class MaintenanceRepository internal constructor(
 
     suspend fun clearAll() {
         db.withTransaction {
+            dao.clearListItems()
+            dao.clearLists()
             dao.clearEvents()
             dao.clearWatchedEpisodes()
             dao.clearWatchedMovies()

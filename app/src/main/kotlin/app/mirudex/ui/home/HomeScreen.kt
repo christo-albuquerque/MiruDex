@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mirudex.model.CustomList
 import app.mirudex.model.HomeCard
 import app.mirudex.model.HomeFeed
 import app.mirudex.model.ImageConfig
@@ -84,6 +86,8 @@ import app.mirudex.ui.components.MiruCard
 import app.mirudex.ui.components.PosterCard
 import app.mirudex.ui.components.PosterSkeleton
 import app.mirudex.ui.components.SettingsRow
+import app.mirudex.ui.components.ListCover
+import app.mirudex.ui.lists.titleCountLabel
 import app.mirudex.ui.theme.LocalMiruColors
 import coil3.compose.AsyncImage
 import java.time.Instant
@@ -105,6 +109,8 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStats: () -> Unit,
+    onOpenLists: () -> Unit,
+    onOpenList: (Long) -> Unit,
     onOpenDetail: (MediaType, Int) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -132,7 +138,11 @@ fun HomeScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(colors.page)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            HomeTopBar(onSearch = onOpenSearch, onOpenSettings = onOpenSettings)
+            HomeTopBar(
+                onSearch = onOpenSearch,
+                onOpenLists = onOpenLists,
+                onOpenSettings = onOpenSettings,
+            )
 
             if (state.loading && state.feed.isEmpty) {
                 HomeSkeleton()
@@ -227,6 +237,17 @@ fun HomeScreen(
                                 } else {
                                     null
                                 },
+                            )
+                        }
+                    }
+
+                    if (state.lists.isNotEmpty()) {
+                        item(key = "lists") {
+                            ListsRail(
+                                lists = state.lists,
+                                imageConfig = imageConfig,
+                                onOpenList = onOpenList,
+                                onSeeAll = onOpenLists,
                             )
                         }
                     }
@@ -333,7 +354,11 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeTopBar(onSearch: () -> Unit, onOpenSettings: () -> Unit) {
+private fun HomeTopBar(
+    onSearch: () -> Unit,
+    onOpenLists: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val colors = LocalMiruColors.current
     Row(
         modifier = Modifier
@@ -371,6 +396,14 @@ private fun HomeTopBar(onSearch: () -> Unit, onOpenSettings: () -> Unit) {
             }
         }
         Spacer(Modifier.width(4.dp))
+        IconButton(onClick = onOpenLists, modifier = Modifier.size(44.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.Bookmarks,
+                contentDescription = "Lists",
+                tint = colors.text,
+                modifier = Modifier.size(22.dp),
+            )
+        }
         IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
             Icon(
                 imageVector = Icons.Rounded.Settings,
@@ -825,6 +858,53 @@ private fun RecentRail(
                 onClick = { onOpenDetail(item.mediaType, item.tmdbId) },
                 modifier = Modifier.width(118.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun ListsRail(
+    lists: List<CustomList>,
+    imageConfig: ImageConfig?,
+    onOpenList: (Long) -> Unit,
+    onSeeAll: () -> Unit,
+) {
+    val colors = LocalMiruColors.current
+    RailHeader(
+        title = "My Lists",
+        subtitle = "Collections you made",
+        onSeeAll = onSeeAll,
+    )
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(lists, key = { it.id }) { list ->
+            Column(
+                modifier = Modifier
+                    .width(150.dp)
+                    .clickable { onOpenList(list.id) },
+            ) {
+                ListCover(
+                    paths = list.posterPaths.mapNotNull { imageConfig?.poster(it) },
+                    color = list.color,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1.4f),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = list.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = titleCountLabel(list.itemCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

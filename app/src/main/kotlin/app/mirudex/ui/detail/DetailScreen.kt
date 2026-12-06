@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -73,6 +74,8 @@ import app.mirudex.model.WatchAvailability
 import app.mirudex.model.WatchProvider
 import app.mirudex.model.WatchStatus
 import app.mirudex.ui.components.ErrorCard
+import app.mirudex.ui.lists.AddToListSheet
+import app.mirudex.ui.lists.listMembershipLabel
 import app.mirudex.ui.theme.LocalMiruColors
 import coil3.compose.AsyncImage
 import java.util.Locale
@@ -92,6 +95,7 @@ fun DetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val config by viewModel.imageConfig.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
+    var addToListOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -113,6 +117,10 @@ fun DetailScreen(
                 onMarkSeason = viewModel::markSeason,
                 onMarkThrough = viewModel::markThrough,
                 onEnsureSeason = viewModel::ensureSeasonLoaded,
+                onAddToList = {
+                    viewModel.clearListNotice()
+                    addToListOpen = true
+                },
             )
 
             state.error != null -> Column(modifier = Modifier.fillMaxSize()) {
@@ -134,6 +142,22 @@ fun DetailScreen(
         SnackbarHost(
             hostState = snackbarHost,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
+    }
+
+    val detail = state.detail
+    if (addToListOpen && detail != null) {
+        AddToListSheet(
+            title = detail.title,
+            lists = state.lists,
+            selected = state.listIds,
+            notice = state.listNotice,
+            onToggle = viewModel::toggleList,
+            onCreate = viewModel::createList,
+            onDismiss = {
+                addToListOpen = false
+                viewModel.clearListNotice()
+            },
         )
     }
 }
@@ -177,6 +201,7 @@ private fun DetailContent(
     onMarkSeason: (Int) -> Unit,
     onMarkThrough: (Int, Int) -> Unit,
     onEnsureSeason: (Int) -> Unit,
+    onAddToList: () -> Unit,
 ) {
     val detail = state.detail ?: return
     val colors = LocalMiruColors.current
@@ -252,6 +277,7 @@ private fun DetailContent(
                 onMarkNext = onMarkNext,
                 onUnmarkMovie = onUnmarkMovie,
                 onStatus = onStatus,
+                onAddToList = onAddToList,
             )
 
             Spacer(Modifier.height(18.dp))
@@ -357,6 +383,7 @@ private fun TrackingHeader(
     onMarkNext: () -> Unit,
     onUnmarkMovie: () -> Unit,
     onStatus: (WatchStatus) -> Unit,
+    onAddToList: () -> Unit,
 ) {
     val colors = LocalMiruColors.current
     val detail = state.detail ?: return
@@ -411,6 +438,22 @@ private fun TrackingHeader(
                 )
             }
         }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    OutlinedButton(
+        onClick = onAddToList,
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        shape = RoundedCornerShape(10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Bookmarks,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = colors.text,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(listMembershipLabel(state.listIds.size), color = colors.text)
     }
 
     if (state.addingToWatchlist) {
