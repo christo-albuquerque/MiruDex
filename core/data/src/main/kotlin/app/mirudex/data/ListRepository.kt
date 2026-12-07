@@ -144,31 +144,21 @@ class ListRepository internal constructor(
         id
     }
 
-    /** Moves one title by [delta] places and rewrites the whole order, repairing duplicate indices. */
-    suspend fun move(
-        listId: Long,
-        mediaType: MediaType,
-        tmdbId: Int,
-        delta: Int,
-    ): Boolean = db.withTransaction {
-        val ordered = dao.items(listId).map { it.toModel() }
-        val moved = ListRules.move(ordered, MediaKey(mediaType, tmdbId), delta)
-        if (moved === ordered) return@withTransaction false
-        moved.forEachIndexed { index, entry ->
-            dao.setItemSort(listId, entry.mediaType, entry.tmdbId, index)
-        }
+    /** Saves a whole dragged order in one transaction; unknown ids are ignored. */
+    suspend fun reorderLists(orderedIds: List<Long>): Boolean = db.withTransaction {
+        val existing = dao.listsOrdered().map { it.id }
+        val final = ListRules.applyOrder(existing, orderedIds)
+        if (final == existing) return@withTransaction false
+        final.forEachIndexed { index, id -> dao.setListSort(id, index) }
         true
     }
 
-    /** Moves a whole list by [delta] places; Home and the Lists page read the same order. */
-    suspend fun moveList(listId: Long, delta: Int): Boolean = db.withTransaction {
-        val ordered = dao.listsOrdered()
-        val from = ordered.indexOfFirst { it.id == listId }
-        if (from < 0) return@withTransaction false
-        val to = (from + delta).coerceIn(0, ordered.lastIndex)
-        if (to == from) return@withTransaction false
-        val moved = ordered.toMutableList().apply { add(to, removeAt(from)) }
-        moved.forEachIndexed { index, entity -> dao.setListSort(entity.id, index) }
+    /** Saves a dragged order of one list's titles; unknown keys are ignored. */
+    suspend fun reorderItems(listId: Long, ordered: List<MediaKey>): Boolean = db.withTransaction {
+        val existing = dao.items(listId).map { MediaKey(it.mediaType, it.tmdbId) }
+        val final = ListRules.applyOrder(existing, ordered)
+        if (final == existing) return@withTransaction false
+        final.forEachIndexed { index, key -> dao.setItemSort(listId, key.mediaType, key.tmdbId, index) }
         true
     }
 
@@ -196,18 +186,6 @@ private fun ListItemRow.toModel(): ListEntry = ListEntry(
     title = title,
     year = year,
     posterPath = posterPath,
-    addedAt = addedAt,
-    sortIndex = sortIndex,
-)
-
-/** Used for ordering, where only the key matters; display metadata comes from [ListItemRow]. */
-private fun ListItemEntity.toModel(): ListEntry = ListEntry(
-    listId = listId,
-    mediaType = mediaType,
-    tmdbId = tmdbId,
-    title = null,
-    year = null,
-    posterPath = null,
     addedAt = addedAt,
     sortIndex = sortIndex,
 )

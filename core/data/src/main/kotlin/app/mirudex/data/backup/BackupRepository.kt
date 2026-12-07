@@ -312,16 +312,7 @@ class BackupRepository internal constructor(
             if (eventRows.isNotEmpty()) dao.insertEvents(eventRows)
             newTitles = data.titles.size
 
-            restoreLists(
-                data.lists.map { list ->
-                    BackupList(
-                        name = list.name,
-                        items = list.items.map {
-                            BackupListItem(mediaType = it.mediaType.wire, tmdbId = it.tmdbId)
-                        },
-                    )
-                },
-            )
+            restoreLists(data.lists.mapIndexed { index, list -> list.toBackupList(index) })
         }
 
         return RestoreOutcome(

@@ -69,8 +69,9 @@ class ListsViewModel(private val library: LibraryRepository) : ViewModel() {
         }
     }
 
-    fun move(list: CustomList, delta: Int) {
-        viewModelScope.launch { library.lists.moveList(list.id, delta) }
+    /** Saves the order a drag ended on; Home's My Lists rail reads the same order. */
+    fun reorder(orderedIds: List<Long>) {
+        viewModelScope.launch { library.lists.reorderLists(orderedIds) }
     }
 
     fun consumeCreated() {

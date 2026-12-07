@@ -71,9 +71,10 @@ class ListDetailViewModel(
         }
     }
 
-    fun move(entry: ListEntry, delta: Int) {
+    /** Saves the order a drag ended on. */
+    fun reorder(ordered: List<ListEntry>) {
         viewModelScope.launch {
-            library.lists.move(listId, entry.mediaType, entry.tmdbId, delta)
+            library.lists.reorderItems(listId, ordered.map { it.key })
         }
     }
 

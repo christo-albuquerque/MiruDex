@@ -1,7 +1,6 @@
 package app.mirudex.model
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ListRulesTest {
@@ -31,32 +30,24 @@ class ListRulesTest {
     }
 
     @Test
-    fun `move up and down swaps neighbours`() {
-        val items = listOf(entry(1), entry(2), entry(3))
-        val key = MediaKey(MediaType.MOVIE, 2)
+    fun `dragged order wins and missing keys keep their place at the end`() {
+        val existing = listOf(1L, 2L, 3L, 4L)
+        assertEquals(listOf(3L, 1L, 2L, 4L), ListRules.applyOrder(existing, listOf(3L, 1L, 2L)))
+    }
 
+    @Test
+    fun `dragged order drops unknown keys and repeats`() {
+        val existing = listOf(1L, 2L, 3L)
         assertEquals(
-            listOf(2, 1, 3),
-            ListRules.move(items, key, -1).map { it.tmdbId },
-        )
-        assertEquals(
-            listOf(1, 3, 2),
-            ListRules.move(items, key, 1).map { it.tmdbId },
+            listOf(2L, 1L, 3L),
+            ListRules.applyOrder(existing, listOf(2L, 9L, 2L, 1L)),
         )
     }
 
     @Test
-    fun `moving past an edge leaves the order untouched`() {
-        val items = listOf(entry(1), entry(2))
-        assertSame(items, ListRules.move(items, MediaKey(MediaType.MOVIE, 1), -1))
-        assertSame(items, ListRules.move(items, MediaKey(MediaType.MOVIE, 2), 1))
-    }
-
-    @Test
-    fun `unknown title and zero delta are no-ops`() {
-        val items = listOf(entry(1))
-        assertSame(items, ListRules.move(items, MediaKey(MediaType.MOVIE, 99), 1))
-        assertSame(items, ListRules.move(items, MediaKey(MediaType.MOVIE, 1), 0))
+    fun `an unchanged order stays unchanged`() {
+        val existing = listOf(1L, 2L, 3L)
+        assertEquals(existing, ListRules.applyOrder(existing, existing))
     }
 
     @Test

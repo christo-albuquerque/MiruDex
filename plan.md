@@ -11,7 +11,8 @@ GitHub under the MIT licence.
 - Licence: **MIT**, copyright © 2026 Christopher Albuquerque
 - Status: batch 0 (scaffold, theme engine, shell) built 2026-12-01; batch 1 (TMDB client, key,
   search, detail) built 2026-12-02; batches 2–5 through 2026-12-06; batch 6 (Custom Lists)
-  built 2026-12-06.
+  built 2026-12-06; batch 7 (CSV) and batch 8 (Home layout) built 2026-12-07; batch 9 (drag
+  reordering, canon MCU list) built 2026-12-07.
 
 ## Decisions
 
@@ -24,11 +25,11 @@ GitHub under the MIT licence.
 | Layout | One Home page (TabiKado-style single activity + hand-rolled screen stack). No bottom tabs. Pushed Detail and Settings screens. |
 | Top bar | Wordmark left, search pill **centre**, settings gear right. |
 | Theme | **Dark only**. Theme + accent are runtime state: changing an accent in Settings recolours the app **instantly**, no Activity recreate, no restart. Light/system can be added later without re-plumbing. |
-| Gestures | **No swipe actions.** Buttons and detail actions only. |
+| Gestures | **No swipe actions.** Press-and-hold drag reorders lists and the titles inside a list; everything else is buttons and detail actions. |
 | Rewatch | **Not implemented now.** Schema stays rewatch-friendly so it can be added without migration pain. |
 | Backup & Restore | **Built (batches 5–7).** Versioned JSON export/import, CSV export/import, SAF folder for daily auto backups, Watchloom import. |
 | Notifications | **Not built.** Settings shows a "Notifications" card with a disabled placeholder. |
-| Lists | **Built (batch 6).** Create/rename/recolour/delete, add from a detail page, press-and-hold reorder, per-title ordering, part of backup. |
+| Lists | **Built (batches 6 and 9).** Create/rename/recolour/delete, add from a detail page, press-and-hold drag to reorder lists and their titles, part of backup. |
 | Home layout | **Built (batch 8).** Sections reorder and hide in Settings; tapping a section title folds it; stored in DataStore and included in backups. |
 | Import | Watchloom and MiruDex CSV built; TV Time GDPR is not planned. |
 | Google Drive | Built in batch 5 as SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
@@ -37,7 +38,7 @@ GitHub under the MIT licence.
 
 ## Scope
 
-### Now (batches 0–8)
+### Now (batches 0–9)
 - Home page with rails, hero, search, detail, add/remove watchlist, mark watched, undo.
 - Configurable Home: sections reorder and hide in Settings, tap a section title to fold it, and the
   layout survives restarts and backups.
@@ -47,7 +48,8 @@ GitHub under the MIT licence.
 - Settings: appearance (accent), TMDB key, data/storage info, About with TMDB attribution, and
   Backup & Restore (JSON and CSV export/import, SAF folder, daily backups, Watchloom import).
 - Stats: episodes, hours, shows, movies, last 7 days.
-- Custom Lists: create, rename, recolour, delete, add from detail, reorder, included in backup.
+- Custom Lists: create, rename, recolour, delete, add from detail, press-and-hold drag to reorder
+  the lists and the titles inside one, included in backup.
 - CSV export/import of the whole library for spreadsheets and other apps.
 
 ### Later
@@ -308,16 +310,18 @@ from `watch_event`. One screen, Canvas bars, no chart library.
 Reached from the bookmarks icon in the Home top bar and the Home **My Lists** rail. The Lists screen
 is a 2-column grid of cover cards (2×2 poster collage, or a tinted icon when a list has no cached
 posters), each with a three-dot menu for Rename, Colour and Delete; a `＋` in the header creates one.
-Press and hold a list (or use the overflow's **Reorder lists**) to open the reorder dialog; the order
-is the same one Home's **My Lists** rail shows. List detail is a poster grid with a per-title menu
-(Move up / Move down / Remove from list) and the same header menu; order is saved automatically. A
-title's detail page has an **Add to list** button (labelled **In N lists** once a member) opening a
-bottom sheet of instant toggles plus an inline "New list". Names are unique per phone,
-case-insensitively; blank or duplicate names are rejected.
+Press and hold a card to pick it up — it lifts, scales and follows the finger — and drag it over
+another card to swap places; releasing saves the order. That is the same order Home's **My Lists**
+rail shows. List detail is a 3-column poster grid with the same pick-up-and-drop gesture and a
+per-title menu (**Remove from list**); the order is saved on release. A title's detail page has an
+**Add to list** button (labelled **In N lists** once a member) opening a bottom sheet of instant
+toggles plus an inline "New list". Names are unique per phone, case-insensitively; blank or duplicate
+names are rejected.
 List colours are independent of the app accent. Lists and their items are user data: they survive
 "clear cached details", are included in backups, and are only removed by "clear all data" or by
 deleting the list. Watchloom list-only entries get a minimal placeholder title so the screen has a
-name until the TMDB refresh fills it in.
+name until the TMDB refresh fills it in. An import numbers each list's items in file order, so a CSV
+list reads top to bottom exactly as the sheet does.
 
 ## Backup & Restore (built in batch 5)
 
@@ -559,7 +563,8 @@ source. 87 tests, all green (7 CSV codec tests); verified on `fluxtest`: export 
 1. Settings gets a Home layout screen: reorder the Home sections with arrows and switch each off.
 2. Tapping a section title on Home folds that rail; order, visibility and folds are remembered.
 3. Detail's "Where to watch" lists streaming providers only — no Rent, no Buy, no "Stream" label.
-4. Lists reorder by press-and-hold, and Home's My Lists rail follows the same order.
+4. Lists reorder by long-press (the dialog in this batch; replaced by direct drag in batch 9), and
+   Home's My Lists rail follows the same order.
 5. Strip the privacy/attribution footers from Home, Lists, Detail, Stats and Settings; TMDB
    attribution stays on the Licences screen.
 
@@ -575,6 +580,31 @@ TMDB", the JustWatch line, the Stats footer, "Watched on this phone", and the ac
 in Settings. 93 tests, all green. Verified on `fluxtest`: reorder and hide on Home, fold a rail, list
 reorder showing on both Lists and Home, a streaming-only Where to watch on *Dune: Part Two*, and the
 layout surviving a force-stop.
+
+### Batch 9 — Drag to reorder, canon MCU list
+1. Replace the **Reorder lists** dialog with a direct gesture: press and hold a list card, drag it
+   over another, release to drop. The card lifts, the others shift, and the order saves on release.
+2. Do the same inside a list: press and hold a poster to pick it up and drag it anywhere in the
+   grid; **Move up** / **Move down** leave the per-title menu.
+3. Make CSV/Watchloom imports number list items in file order so an imported list keeps its order.
+4. Ship a **MCU Canon (release order)** list: every canon film and Marvel Studios series released by
+   December 2026, plus the Netflix Defenders saga, ordered by the release date of the first film or
+   season.
+
+**Shipped (2026-12-07):** `GridReorder` in `:app/ui/components` is one `LazyVerticalGrid` gesture
+for both grids: `detectDragGesturesAfterLongPress`, a lifted card with a 1.05× scale and 18 dp
+shadow, live index swaps as the finger crosses a slot, and a 180 ms settle on drop. It hands the
+final key order back through `ListRules.applyOrder`, which drops unknown keys, collapses repeats and
+keeps titles the drag never saw. `ListRepository.reorderLists` / `reorderItems` renumber `sortIndex`
+in one transaction, so Home's My Lists rail and the Lists page still share the order. List detail now
+keys grid items as `"movie:1726"` because a `MediaKey` cannot live in the saved-state `Bundle`.
+`ImportedList.toBackupList` numbers items from the file, fixing the old all-zero `sortIndex` that
+made imported lists rely on insertion order. The MCU list was generated from TMDB ids (64 titles,
+released through *VisionQuest*, October 2026; *Avengers: Doomsday* is December 18 and not out yet)
+and imported through the CSV path. 94 tests, all green. Verified on `fluxtest`: a list dragged onto
+another list's slot and the new order read back from Room, an item dragged within the MCU list and
+persisted, then dragged back to release order; Home's rail followed. The phone has the APK and
+`/sdcard/Download/mcu-canon.csv` ready; the import needs an unlocked screen.
 
 ### Dropped
 - Rewatch, local airing reminders and the calendar view were dropped at the user's request.

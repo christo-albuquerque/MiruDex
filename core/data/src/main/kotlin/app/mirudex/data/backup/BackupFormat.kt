@@ -244,6 +244,22 @@ data class ImportedListItem(
     val title: String? = null,
 )
 
+/**
+ * An imported list keeps the order it was written in: CSV rows and Watchloom items are numbered so
+ * the list reads top to bottom exactly as the file does, not in database insertion order.
+ */
+fun ImportedList.toBackupList(sortIndex: Int = 0): BackupList = BackupList(
+    name = name,
+    sortIndex = sortIndex,
+    items = items.mapIndexed { index, item ->
+        BackupListItem(
+            mediaType = item.mediaType.wire,
+            tmdbId = item.tmdbId,
+            sortIndex = index,
+        )
+    },
+)
+
 sealed interface WatchloomParse {
     data class Ok(val data: ImportedLibrary) : WatchloomParse
     data object Invalid : WatchloomParse

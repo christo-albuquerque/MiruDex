@@ -18,7 +18,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +55,7 @@ import app.mirudex.model.ImageConfig
 import app.mirudex.model.ListEntry
 import app.mirudex.model.MediaType
 import app.mirudex.ui.components.PosterCard
+import app.mirudex.ui.components.rememberGridReorder
 import app.mirudex.ui.theme.LocalMiruColors
 
 /** One list: its titles, their order and the actions that change the list itself. */
@@ -86,6 +88,16 @@ fun ListDetailScreen(
 
     val detail = state.detail
     val list = detail?.list
+
+    val gridState = rememberLazyGridState()
+    // Grid keys must survive in the saved-state Bundle, so a title is keyed by "movie:1726" and
+    // the entries are looked up by that string rather than by a MediaKey.
+    val entriesByKey = detail?.items.orEmpty().associateBy(::entryKey)
+    val reorder = rememberGridReorder(
+        gridState = gridState,
+        keys = detail?.items.orEmpty().map(::entryKey),
+        onCommit = { keys -> viewModel.reorder(keys.mapNotNull { entriesByKey[it] }) },
+    )
 
     Column(modifier = Modifier.fillMaxSize().background(colors.page)) {
         Row(
@@ -159,22 +171,23 @@ fun ListDetailScreen(
 
                 else -> LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
+                    state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 40.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    itemsIndexed(
-                        items = detail.items,
-                        key = { _, entry -> "${entry.mediaType.wire}:${entry.tmdbId}" },
-                    ) { index, entry ->
+                    items(reorder.order, key = { it }) { key ->
+                        val entry = entriesByKey[key] ?: return@items
                         ListEntryCard(
                             entry = entry,
                             imageConfig = imageConfig,
-                            canMoveUp = index > 0,
-                            canMoveDown = index < detail.items.lastIndex,
+                            modifier = Modifier
+                                .then(
+                                    if (reorder.isDragging(key)) Modifier else Modifier.animateItem(),
+                                )
+                                .then(reorder.modifierFor(key)),
                             onOpen = { onOpenDetail(entry.mediaType, entry.tmdbId) },
-                            onMove = { delta -> viewModel.move(entry, delta) },
                             onRemove = { viewModel.remove(entry) },
                         )
                     }
@@ -226,10 +239,8 @@ fun ListDetailScreen(
 private fun ListEntryCard(
     entry: ListEntry,
     imageConfig: ImageConfig?,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
+    modifier: Modifier = Modifier,
     onOpen: () -> Unit,
-    onMove: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
     val colors = LocalMiruColors.current
@@ -240,7 +251,7 @@ private fun ListEntryCard(
         imageUrl = imageConfig?.poster(entry.posterPath),
         year = entry.year,
         badge = if (entry.mediaType == MediaType.MOVIE) "FILM" else "TV",
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         action = {
             Box {
                 IconButton(
@@ -258,16 +269,6 @@ private fun ListEntryCard(
                     )
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Move up") },
-                        enabled = canMoveUp,
-                        onClick = { menu = false; onMove(-1) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Move down") },
-                        enabled = canMoveDown,
-                        onClick = { menu = false; onMove(1) },
-                    )
                     DropdownMenuItem(
                         text = { Text("Remove from list", color = colors.negative) },
                         onClick = { menu = false; onRemove() },
@@ -379,3 +380,6 @@ private fun ListDetailSkeleton() {
         }
     }
 }
+
+/** The saved-state-safe key for a grid item; a `MediaKey` cannot go into a Bundle. */
+private fun entryKey(entry: ListEntry): String = "${entry.mediaType.wire}:${entry.tmdbId}"

@@ -51,17 +51,11 @@ object ListRules {
             .toList()
 
     /**
-     * Moves one entry by [delta] places (-1 up, +1 down) and returns the new order. An unknown key
-     * or an edge move returns the same list unchanged.
+     * Applies a dragged order to [existing]. Unknown keys are dropped, repeats are collapsed and
+     * anything the drag never saw (a title added on another screen) keeps its place at the end.
      */
-    fun move(items: List<ListEntry>, key: MediaKey, delta: Int): List<ListEntry> {
-        if (delta == 0) return items
-        val index = items.indexOfFirst { it.mediaType == key.mediaType && it.tmdbId == key.tmdbId }
-        if (index < 0) return items
-        val target = index + delta
-        if (target !in items.indices) return items
-        val result = items.toMutableList()
-        result.add(target, result.removeAt(index))
-        return result
+    fun <T> applyOrder(existing: List<T>, requested: List<T>): List<T> {
+        val known = requested.distinct().filter { it in existing }
+        return known + existing.filterNot { it in known }
     }
 }
