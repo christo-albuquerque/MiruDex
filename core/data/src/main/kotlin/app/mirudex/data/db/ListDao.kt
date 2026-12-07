@@ -22,6 +22,12 @@ interface ListDao {
     @Query("SELECT * FROM list ORDER BY sortIndex, id")
     fun observeLists(): Flow<List<ListEntity>>
 
+    @Query("SELECT * FROM list ORDER BY sortIndex, id")
+    suspend fun listsOrdered(): List<ListEntity>
+
+    @Query("UPDATE list SET sortIndex = :sortIndex WHERE id = :listId")
+    suspend fun setListSort(listId: Long, sortIndex: Int)
+
     @Query("SELECT * FROM list WHERE id = :listId")
     fun observeList(listId: Long): Flow<ListEntity?>
 

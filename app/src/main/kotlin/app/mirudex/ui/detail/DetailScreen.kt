@@ -312,7 +312,7 @@ private fun DetailContent(
                 Spacer(Modifier.height(16.dp))
             }
 
-            detail.availability?.takeIf { !it.isEmpty }?.let { availability ->
+            detail.availability?.takeIf { it.flatrate.isNotEmpty() }?.let { availability ->
                 AvailabilitySection(availability, config)
                 Spacer(Modifier.height(20.dp))
             }
@@ -366,12 +366,6 @@ private fun DetailContent(
                 }
                 Spacer(Modifier.height(24.dp))
             }
-
-            Text(
-                text = "Metadata provided by TMDB.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary.copy(alpha = 0.75f),
-            )
         }
     }
 }
@@ -489,7 +483,7 @@ private fun TrackingHeader(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = if (state.watchedMovie) {
-                        "Watched on this phone \u00B7 tap Watched to undo."
+                        "Watched \u00B7 tap Watched to undo."
                     } else {
                         "Not watched yet."
                     },
@@ -771,36 +765,14 @@ private fun AvailabilitySection(availability: WatchAvailability, config: ImageCo
         color = colors.text,
     )
     Spacer(Modifier.height(10.dp))
-    val groups = buildList {
-        if (availability.flatrate.isNotEmpty()) add("Stream" to availability.flatrate)
-        if (availability.rent.isNotEmpty()) add("Rent" to availability.rent)
-        if (availability.buy.isNotEmpty()) add("Buy" to availability.buy)
-    }
-    groups.forEach { (label, providers) ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-                modifier = Modifier.width(48.dp),
-            )
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 6.dp),
-            ) {
-                items(providers.take(8), key = { "$label-${it.id}" }) { provider ->
-                    ProviderChip(provider, config)
-                }
-            }
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(end = 6.dp),
+    ) {
+        items(availability.flatrate.take(8), key = { it.id }) { provider ->
+            ProviderChip(provider, config)
         }
-        Spacer(Modifier.height(8.dp))
     }
-    Text(
-        text = "Availability data by JustWatch",
-        style = MaterialTheme.typography.bodySmall,
-        color = colors.textSecondary.copy(alpha = 0.7f),
-    )
 }
 
 @Composable

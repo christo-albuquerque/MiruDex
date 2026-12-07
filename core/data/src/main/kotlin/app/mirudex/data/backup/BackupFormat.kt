@@ -39,13 +39,17 @@ data class BackupEnvelope(
             lists.isEmpty()
 }
 
-/** Preferences worth carrying; appearance and language, never the key or the backup folder. */
+/** Preferences worth carrying; appearance, language and the Home layout, never the key or folder. */
 @Serializable
 data class BackupSettings(
     val language: String = "en-US",
     val region: String = "AUTO",
     val accent: String = "CRIMSON",
     val customAccent: Long = 0L,
+    /** Encoded Home layout; blank in backups made before the layout existed. */
+    val homeOrder: String = "",
+    val homeHidden: String = "",
+    val homeCollapsed: String = "",
 )
 
 @Serializable

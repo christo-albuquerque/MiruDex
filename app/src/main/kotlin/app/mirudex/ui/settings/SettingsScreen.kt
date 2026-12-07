@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -103,6 +104,7 @@ fun SettingsScreen(
     onRegion: (String) -> Unit,
     onAccent: (AccentPref) -> Unit,
     onCustomAccent: (Long) -> Unit,
+    onOpenHomeLayout: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenLicences: () -> Unit,
     onClearCache: () -> Unit,
@@ -207,6 +209,18 @@ fun SettingsScreen(
 
                 item { SectionLabel("Appearance", Modifier.padding(top = 14.dp)) }
                 item { AppearanceCard(prefs, onAccent, onCustomAccent) }
+
+                item { SectionLabel("Home", Modifier.padding(top = 14.dp)) }
+                item {
+                    MiruCard {
+                        SettingsRow(
+                            title = "Home layout",
+                            subtitle = "Reorder sections and choose what is visible",
+                            icon = Icons.Rounded.Tune,
+                            onClick = onOpenHomeLayout,
+                        )
+                    }
+                }
 
                 item { SectionLabel("Backup & Restore", Modifier.padding(top = 14.dp)) }
                 item {
@@ -502,7 +516,7 @@ private fun TmdbCard(
     MiruCard {
         SettingsRow(
             title = "API key",
-            subtitle = "Bring your own TMDB key. No shared key, no account.",
+            subtitle = "Bring your own TMDB key.",
             detail = if (state.hasKey) "Saved" else "Not set",
             onClick = { keyDialog = true },
         )
@@ -525,13 +539,6 @@ private fun TmdbCard(
             title = "Region",
             detail = regionLabel(state.region),
             onClick = { regionDialog = true },
-        )
-        RowDivider()
-        Text(
-            text = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(16.dp),
         )
     }
 
@@ -643,11 +650,7 @@ private fun KeyDialog(
                         color = colors.negative,
                     )
 
-                    KeyStatus.Idle -> Text(
-                        text = "The key is stored encrypted on this phone and never leaves it.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
+                    KeyStatus.Idle -> Unit
                 }
             }
         },
@@ -1066,7 +1069,6 @@ private fun NotificationsCard() {
 
 @Composable
 private fun AboutCard(versionName: String, onOpenLicences: () -> Unit) {
-    val colors = LocalMiruColors.current
     MiruCard {
         SettingsRow(title = "Version", detail = versionName, enabled = false)
         RowDivider()
@@ -1075,19 +1077,5 @@ private fun AboutCard(versionName: String, onOpenLicences: () -> Unit) {
             detail = "MIT \u00B7 Apache 2.0",
             onClick = onOpenLicences,
         )
-        RowDivider()
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "All your data stays on this phone. MiruDex has no accounts and talks only to TMDB.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Metadata and artwork provided by TMDB.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary.copy(alpha = 0.8f),
-            )
-        }
     }
 }

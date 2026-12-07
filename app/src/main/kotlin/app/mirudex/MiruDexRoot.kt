@@ -28,6 +28,8 @@ import app.mirudex.ui.lists.ListsScreen
 import app.mirudex.ui.lists.ListsViewModel
 import app.mirudex.ui.search.SearchScreen
 import app.mirudex.ui.search.SearchViewModel
+import app.mirudex.ui.settings.HomeLayoutScreen
+import app.mirudex.ui.settings.HomeLayoutViewModel
 import app.mirudex.ui.settings.LicencesScreen
 import app.mirudex.ui.settings.SettingsScreen
 import app.mirudex.ui.settings.SettingsViewModel
@@ -38,6 +40,7 @@ import app.mirudex.ui.stats.StatsViewModel
 sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
+    data object HomeLayout : Screen
     data object Search : Screen
     data object Stats : Screen
     data object Licences : Screen
@@ -83,6 +86,7 @@ fun MiruDexRoot(
                     factory = HomeViewModel.factory(
                         library = container.libraryRepository,
                         repository = container.tmdbRepository,
+                        home = container.homePreferences,
                     ),
                 )
                 HomeScreen(
@@ -141,6 +145,7 @@ fun MiruDexRoot(
                     onRegion = settingsViewModel::setRegion,
                     onAccent = onAccent,
                     onCustomAccent = onCustomAccent,
+                    onOpenHomeLayout = { stack.add(Screen.HomeLayout) },
                     onOpenStats = { stack.add(Screen.Stats) },
                     onOpenLicences = { stack.add(Screen.Licences) },
                     onClearCache = settingsViewModel::clearCache,
@@ -162,6 +167,13 @@ fun MiruDexRoot(
                     onDismissBackupMessage = settingsViewModel::dismissBackupMessage,
                     onBack = pop,
                 )
+            }
+
+            Screen.HomeLayout -> {
+                val homeLayoutViewModel: HomeLayoutViewModel = viewModel(
+                    factory = HomeLayoutViewModel.factory(container.homePreferences),
+                )
+                HomeLayoutScreen(viewModel = homeLayoutViewModel, onBack = pop)
             }
 
             Screen.Stats -> {
@@ -231,7 +243,7 @@ fun MiruDexRoot(
 private fun depth(screen: Screen): Int = when (screen) {
     Screen.Home -> 0
     Screen.Settings, Screen.Search, Screen.Stats, Screen.Licences, Screen.Lists -> 1
-    is Screen.ListDetail -> 2
+    Screen.HomeLayout, is Screen.ListDetail -> 2
     is Screen.Detail -> 3
 }
 
@@ -252,6 +264,7 @@ private val StackSaver = listSaver<SnapshotStateList<Screen>, String>(
 private fun encodeScreen(screen: Screen): String = when (screen) {
     Screen.Home -> "home"
     Screen.Settings -> "settings"
+    Screen.HomeLayout -> "home-layout"
     Screen.Search -> "search"
     Screen.Stats -> "stats"
     Screen.Licences -> "licences"
@@ -263,6 +276,7 @@ private fun encodeScreen(screen: Screen): String = when (screen) {
 private fun decodeScreen(code: String): Screen? {
     if (code == "home") return Screen.Home
     if (code == "settings") return Screen.Settings
+    if (code == "home-layout") return Screen.HomeLayout
     if (code == "search") return Screen.Search
     if (code == "stats") return Screen.Stats
     if (code == "licences") return Screen.Licences

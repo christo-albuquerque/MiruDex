@@ -30,7 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -74,6 +75,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mirudex.model.CustomList
 import app.mirudex.model.HomeCard
 import app.mirudex.model.HomeFeed
+import app.mirudex.model.HomeSection
 import app.mirudex.model.ImageConfig
 import app.mirudex.model.MediaKey
 import app.mirudex.model.MediaType
@@ -168,157 +170,286 @@ fun HomeScreen(
                         item(key = "empty") { EmptyLibraryCard(onBrowse = onOpenSearch) }
                     }
 
-                    if (state.feed.continueWatching.isNotEmpty()) {
-                        item(key = "continue") {
-                            ContinueRail(
-                                cards = state.feed.continueWatching,
-                                imageConfig = imageConfig,
-                                today = today,
-                                pending = state.pending,
-                                onOpenDetail = onOpenDetail,
-                                onMark = viewModel::markNext,
-                                onSeeAll = if (state.feed.continueWatching.size > 8) {
-                                    { seeAll = SeeAll.Local("Continue Watching", state.feed.continueWatching) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                    }
+                    val layout = state.layout
+                    val skeletonHost = listOf(HomeSection.TRENDING, HomeSection.POPULAR)
+                        .firstOrNull { !layout.isHidden(it) }
 
-                    if (state.feed.upNext.isNotEmpty()) {
-                        item(key = "upnext") {
-                            PosterRail(
-                                title = "Up Next",
-                                subtitle = "New episodes on the way",
-                                cards = state.feed.upNext,
-                                imageConfig = imageConfig,
-                                today = today,
-                                pending = state.pending,
-                                badge = { dateLabel(it.nextAirDate) },
-                                onOpenDetail = onOpenDetail,
-                                onMark = viewModel::markNext,
-                                onSeeAll = if (state.feed.upNext.size > 8) {
-                                    { seeAll = SeeAll.Local("Up Next", state.feed.upNext) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                    }
-
-                    if (watchlist.isNotEmpty()) {
-                        item(key = "watchlist") {
-                            PosterRail(
-                                title = "My Watchlist",
-                                subtitle = "${watchlist.size} waiting",
-                                cards = watchlist,
-                                imageConfig = imageConfig,
-                                today = today,
-                                pending = state.pending,
-                                badge = { if (it.isMovie) "FILM" else "TV" },
-                                onOpenDetail = onOpenDetail,
-                                onMark = viewModel::markNext,
-                                headerAction = {
-                                    IconButton(
-                                        onClick = { showSort = true },
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Sort,
-                                            contentDescription = "Sort watchlist",
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(20.dp),
+                    layout.visible().forEach { section ->
+                        when (section) {
+                            HomeSection.CONTINUE_WATCHING -> if (
+                                state.feed.continueWatching.isNotEmpty()
+                            ) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        ContinueRail(
+                                            cards = state.feed.continueWatching,
+                                            imageConfig = imageConfig,
+                                            today = today,
+                                            pending = state.pending,
+                                            onOpenDetail = onOpenDetail,
+                                            onMark = viewModel::markNext,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = if (state.feed.continueWatching.size > 8) {
+                                                {
+                                                    seeAll = SeeAll.Local(
+                                                        section.label,
+                                                        state.feed.continueWatching,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
                                         )
                                     }
-                                },
-                                onSeeAll = if (watchlist.size > 8) {
-                                    { seeAll = SeeAll.Local("My Watchlist", watchlist) }
-                                } else {
-                                    null
-                                },
-                            )
+                                }
+                            }
+
+                            HomeSection.UP_NEXT -> if (state.feed.upNext.isNotEmpty()) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        PosterRail(
+                                            title = section.label,
+                                            cards = state.feed.upNext,
+                                            imageConfig = imageConfig,
+                                            today = today,
+                                            pending = state.pending,
+                                            badge = { dateLabel(it.nextAirDate) },
+                                            onOpenDetail = onOpenDetail,
+                                            onMark = viewModel::markNext,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = if (state.feed.upNext.size > 8) {
+                                                {
+                                                    seeAll = SeeAll.Local(
+                                                        section.label,
+                                                        state.feed.upNext,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeSection.WATCHLIST -> if (watchlist.isNotEmpty()) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        PosterRail(
+                                            title = section.label,
+                                            cards = watchlist,
+                                            imageConfig = imageConfig,
+                                            today = today,
+                                            pending = state.pending,
+                                            badge = { if (it.isMovie) "FILM" else "TV" },
+                                            onOpenDetail = onOpenDetail,
+                                            onMark = viewModel::markNext,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            headerAction = {
+                                                IconButton(
+                                                    onClick = { showSort = true },
+                                                    modifier = Modifier.size(36.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Sort,
+                                                        contentDescription = "Sort watchlist",
+                                                        tint = colors.textSecondary,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            },
+                                            onSeeAll = if (watchlist.size > 8) {
+                                                {
+                                                    seeAll = SeeAll.Local(
+                                                        section.label,
+                                                        watchlist,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeSection.LISTS -> if (state.lists.isNotEmpty()) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        ListsRail(
+                                            lists = state.lists,
+                                            imageConfig = imageConfig,
+                                            onOpenList = onOpenList,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = onOpenLists,
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeSection.AIRING_THIS_WEEK -> if (
+                                state.feed.airingThisWeek.isNotEmpty()
+                            ) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        PosterRail(
+                                            title = section.label,
+                                            cards = state.feed.airingThisWeek,
+                                            imageConfig = imageConfig,
+                                            today = today,
+                                            pending = state.pending,
+                                            badge = { dateLabel(it.nextAirDate) },
+                                            onOpenDetail = onOpenDetail,
+                                            onMark = viewModel::markNext,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = if (state.feed.airingThisWeek.size > 8) {
+                                                {
+                                                    seeAll = SeeAll.Local(
+                                                        section.label,
+                                                        state.feed.airingThisWeek,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeSection.RECENTLY_WATCHED -> if (
+                                state.feed.recentlyWatched.isNotEmpty()
+                            ) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        RecentRail(
+                                            items = state.feed.recentlyWatched,
+                                            imageConfig = imageConfig,
+                                            today = today,
+                                            onOpenDetail = onOpenDetail,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = if (state.feed.recentlyWatched.size > 8) {
+                                                {
+                                                    seeAll = SeeAll.Recent(
+                                                        section.label,
+                                                        state.feed.recentlyWatched,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeSection.TRENDING -> if (state.trending.isNotEmpty()) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        DiscoveryRail(
+                                            title = section.label,
+                                            items = state.trending,
+                                            imageConfig = imageConfig,
+                                            onOpenDetail = onOpenDetail,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = {
+                                                seeAll = SeeAll.Remote(
+                                                    section.label,
+                                                    state.trending,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            } else if (
+                                skeletonHost == section &&
+                                !layout.isCollapsed(section) &&
+                                state.loadingNetwork &&
+                                state.popular.isEmpty()
+                            ) {
+                                item(key = "network-skeleton") { SkeletonRail() }
+                            }
+
+                            HomeSection.POPULAR -> if (state.popular.isNotEmpty()) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        DiscoveryRail(
+                                            title = section.label,
+                                            items = state.popular,
+                                            imageConfig = imageConfig,
+                                            onOpenDetail = onOpenDetail,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = {
+                                                seeAll = SeeAll.Remote(
+                                                    section.label,
+                                                    state.popular,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            } else if (
+                                skeletonHost == section &&
+                                !layout.isCollapsed(section) &&
+                                state.loadingNetwork &&
+                                state.trending.isEmpty()
+                            ) {
+                                item(key = "network-skeleton") { SkeletonRail() }
+                            }
+
+                            HomeSection.SUMMARY -> item(key = section.id) {
+                                LibrarySummary(state.feed, onOpenStats)
+                            }
                         }
                     }
-
-                    if (state.lists.isNotEmpty()) {
-                        item(key = "lists") {
-                            ListsRail(
-                                lists = state.lists,
-                                imageConfig = imageConfig,
-                                onOpenList = onOpenList,
-                                onSeeAll = onOpenLists,
-                            )
-                        }
-                    }
-
-                    if (state.feed.airingThisWeek.isNotEmpty()) {
-                        item(key = "airing") {
-                            PosterRail(
-                                title = "Airing This Week",
-                                subtitle = "Episodes between now and next Saturday",
-                                cards = state.feed.airingThisWeek,
-                                imageConfig = imageConfig,
-                                today = today,
-                                pending = state.pending,
-                                badge = { dateLabel(it.nextAirDate) },
-                                onOpenDetail = onOpenDetail,
-                                onMark = viewModel::markNext,
-                                onSeeAll = if (state.feed.airingThisWeek.size > 8) {
-                                    { seeAll = SeeAll.Local("Airing This Week", state.feed.airingThisWeek) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                    }
-
-                    if (state.feed.recentlyWatched.isNotEmpty()) {
-                        item(key = "recent") {
-                            RecentRail(
-                                items = state.feed.recentlyWatched,
-                                imageConfig = imageConfig,
-                                today = today,
-                                onOpenDetail = onOpenDetail,
-                                onSeeAll = if (state.feed.recentlyWatched.size > 8) {
-                                    { seeAll = SeeAll.Recent("Recently Watched", state.feed.recentlyWatched) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                    }
-
-                    if (state.loadingNetwork && state.trending.isEmpty() && state.popular.isEmpty()) {
-                        item(key = "network-skeleton") { SkeletonRail() }
-                    }
-
-                    if (state.trending.isNotEmpty()) {
-                        item(key = "trending") {
-                            DiscoveryRail(
-                                title = "Trending Now",
-                                items = state.trending,
-                                imageConfig = imageConfig,
-                                onOpenDetail = onOpenDetail,
-                                onSeeAll = { seeAll = SeeAll.Remote("Trending Now", state.trending) },
-                            )
-                        }
-                    }
-
-                    if (state.popular.isNotEmpty()) {
-                        item(key = "popular") {
-                            DiscoveryRail(
-                                title = "Popular This Week",
-                                items = state.popular,
-                                imageConfig = imageConfig,
-                                onOpenDetail = onOpenDetail,
-                                onSeeAll = { seeAll = SeeAll.Remote("Popular This Week", state.popular) },
-                            )
-                        }
-                    }
-
-                    item(key = "stats") { LibrarySummary(state.feed, onOpenStats) }
-                    item(key = "privacy") { PrivacyNote() }
                 }
             }
         }
@@ -506,13 +637,6 @@ private fun WelcomeHero(onBrowse: () -> Unit) {
                 style = MaterialTheme.typography.displaySmall,
                 color = colors.text,
             )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Track shows and films without an account. Your progress stays on this phone.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textSecondary,
-                modifier = Modifier.fillMaxWidth(0.86f),
-            )
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = onBrowse,
@@ -681,9 +805,10 @@ private fun ContinueRail(
     pending: Set<MediaKey>,
     onOpenDetail: (MediaType, Int) -> Unit,
     onMark: (HomeCard) -> Unit,
+    onToggle: () -> Unit,
     onSeeAll: (() -> Unit)?,
 ) {
-    RailHeader(title = "Continue Watching", onSeeAll = onSeeAll)
+    RailHeader(title = "Continue Watching", onToggle = onToggle, onSeeAll = onSeeAll)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -791,14 +916,14 @@ private fun PosterRail(
     badge: (HomeCard) -> String?,
     onOpenDetail: (MediaType, Int) -> Unit,
     onMark: (HomeCard) -> Unit,
-    subtitle: String? = null,
+    onToggle: () -> Unit,
     headerAction: (@Composable () -> Unit)? = null,
     onSeeAll: (() -> Unit)? = null,
 ) {
     RailHeader(
         title = title,
-        subtitle = subtitle,
         headerAction = headerAction,
+        onToggle = onToggle,
         onSeeAll = onSeeAll,
     )
     LazyRow(
@@ -842,9 +967,10 @@ private fun RecentRail(
     imageConfig: ImageConfig?,
     today: LocalDate,
     onOpenDetail: (MediaType, Int) -> Unit,
+    onToggle: () -> Unit,
     onSeeAll: (() -> Unit)?,
 ) {
-    RailHeader(title = "Recently Watched", onSeeAll = onSeeAll)
+    RailHeader(title = "Recently Watched", onToggle = onToggle, onSeeAll = onSeeAll)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -867,12 +993,13 @@ private fun ListsRail(
     lists: List<CustomList>,
     imageConfig: ImageConfig?,
     onOpenList: (Long) -> Unit,
+    onToggle: () -> Unit,
     onSeeAll: () -> Unit,
 ) {
     val colors = LocalMiruColors.current
     RailHeader(
         title = "My Lists",
-        subtitle = "Collections you made",
+        onToggle = onToggle,
         onSeeAll = onSeeAll,
     )
     LazyRow(
@@ -915,9 +1042,10 @@ private fun DiscoveryRail(
     items: List<TitleSummary>,
     imageConfig: ImageConfig?,
     onOpenDetail: (MediaType, Int) -> Unit,
+    onToggle: () -> Unit,
     onSeeAll: (() -> Unit)?,
 ) {
-    RailHeader(title = title, onSeeAll = onSeeAll)
+    RailHeader(title = title, onToggle = onToggle, onSeeAll = onSeeAll)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -940,8 +1068,9 @@ private fun DiscoveryRail(
 @Composable
 private fun RailHeader(
     title: String,
-    subtitle: String? = null,
+    collapsed: Boolean = false,
     headerAction: (@Composable () -> Unit)? = null,
+    onToggle: (() -> Unit)? = null,
     onSeeAll: (() -> Unit)? = null,
 ) {
     val colors = LocalMiruColors.current
@@ -951,22 +1080,41 @@ private fun RailHeader(
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (onToggle != null) {
+                        Modifier.clickable(onClick = onToggle)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(vertical = 4.dp),
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = colors.text,
             )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
+            if (onToggle != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (collapsed) {
+                        Icons.Rounded.ExpandMore
+                    } else {
+                        Icons.Rounded.ExpandLess
+                    },
+                    contentDescription = if (collapsed) "Expand $title" else "Collapse $title",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
-        if (headerAction != null) headerAction()
-        if (onSeeAll != null) {
+        if (headerAction != null && !collapsed) headerAction()
+        if (onSeeAll != null && !collapsed) {
             Text(
                 text = "See all",
                 style = MaterialTheme.typography.labelLarge,
@@ -1114,29 +1262,6 @@ private fun EmptyLibraryCard(onBrowse: () -> Unit) {
                 Text(text = "Find something to watch", style = MaterialTheme.typography.labelLarge)
             }
         }
-    }
-}
-
-@Composable
-private fun PrivacyNote() {
-    val colors = LocalMiruColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Lock,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(13.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = "No account \u00B7 No cloud \u00B7 Stored on this phone",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-        )
     }
 }
 

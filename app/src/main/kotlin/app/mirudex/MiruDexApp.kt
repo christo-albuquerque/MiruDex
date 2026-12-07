@@ -5,6 +5,7 @@ import android.content.Context
 import app.mirudex.backup.AutoBackup
 import app.mirudex.backup.BackupManager
 import app.mirudex.data.BackupPreferences
+import app.mirudex.data.HomePreferences
 import app.mirudex.data.Library
 import app.mirudex.data.LibraryRepository
 import app.mirudex.data.SecureKeyStore
@@ -28,6 +29,7 @@ import okhttp3.OkHttpClient
 /** Hand-wired dependencies; the app is small enough that a DI framework would be noise. */
 class AppContainer(context: Context) {
     val themePreferences = ThemePreferences(context)
+    val homePreferences = HomePreferences(context)
     val tmdbPreferences = TmdbPreferences(context)
     val backupPreferences = BackupPreferences(context)
     val library = Library.open(context, BuildConfig.VERSION_NAME)
@@ -57,6 +59,7 @@ class AppContainer(context: Context) {
         library = libraryRepository,
         tmdb = tmdbRepository,
         theme = themePreferences,
+        home = homePreferences,
         prefs = backupPreferences,
     )
 }

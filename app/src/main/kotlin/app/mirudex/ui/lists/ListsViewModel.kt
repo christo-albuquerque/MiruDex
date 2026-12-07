@@ -69,6 +69,10 @@ class ListsViewModel(private val library: LibraryRepository) : ViewModel() {
         }
     }
 
+    fun move(list: CustomList, delta: Int) {
+        viewModelScope.launch { library.lists.moveList(list.id, delta) }
+    }
+
     fun consumeCreated() {
         _state.value = _state.value.copy(createdId = null)
     }

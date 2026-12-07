@@ -160,6 +160,18 @@ class ListRepository internal constructor(
         true
     }
 
+    /** Moves a whole list by [delta] places; Home and the Lists page read the same order. */
+    suspend fun moveList(listId: Long, delta: Int): Boolean = db.withTransaction {
+        val ordered = dao.listsOrdered()
+        val from = ordered.indexOfFirst { it.id == listId }
+        if (from < 0) return@withTransaction false
+        val to = (from + delta).coerceIn(0, ordered.lastIndex)
+        if (to == from) return@withTransaction false
+        val moved = ordered.toMutableList().apply { add(to, removeAt(from)) }
+        moved.forEachIndexed { index, entity -> dao.setListSort(entity.id, index) }
+        true
+    }
+
     private fun cleanName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(80).takeIf { it.isNotEmpty() }
 

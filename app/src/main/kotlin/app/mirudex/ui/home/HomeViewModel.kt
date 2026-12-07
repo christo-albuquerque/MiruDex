@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.mirudex.data.HomePreferences
 import app.mirudex.data.LibraryRepository
 import app.mirudex.data.TmdbRepository
 import app.mirudex.model.CustomList
 import app.mirudex.model.HomeCard
 import app.mirudex.model.HomeFeed
+import app.mirudex.model.HomeLayout
+import app.mirudex.model.HomeSection
 import app.mirudex.model.ImageConfig
 import app.mirudex.model.MediaKey
 import app.mirudex.model.MediaType
@@ -42,6 +45,7 @@ sealed interface HomeUndo {
 data class HomeUiState(
     val feed: HomeFeed = HomeFeed(),
     val lists: List<CustomList> = emptyList(),
+    val layout: HomeLayout = HomeLayout(),
     val loading: Boolean = true,
     val trending: List<TitleSummary> = emptyList(),
     val popular: List<TitleSummary> = emptyList(),
@@ -58,6 +62,7 @@ data class HomeUiState(
 class HomeViewModel(
     private val library: LibraryRepository,
     private val repository: TmdbRepository,
+    private val home: HomePreferences,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -78,6 +83,11 @@ class HomeViewModel(
         viewModelScope.launch {
             library.lists.observeLists().collect { lists ->
                 _state.update { it.copy(lists = lists) }
+            }
+        }
+        viewModelScope.launch {
+            home.layout.collect { layout ->
+                _state.update { it.copy(layout = layout) }
             }
         }
         viewModelScope.launch {
@@ -156,6 +166,11 @@ class HomeViewModel(
         _state.update { it.copy(message = null, undo = null) }
     }
 
+    /** Folds or unfolds one rail; Home keeps the state across restarts. */
+    fun toggleCollapsed(section: HomeSection) {
+        viewModelScope.launch { home.toggleCollapsed(section) }
+    }
+
     fun retryNetwork() {
         networkLoaded = false
         loadNetwork()
@@ -179,8 +194,12 @@ class HomeViewModel(
     }
 
     companion object {
-        fun factory(library: LibraryRepository, repository: TmdbRepository) = viewModelFactory {
-            initializer { HomeViewModel(library, repository) }
+        fun factory(
+            library: LibraryRepository,
+            repository: TmdbRepository,
+            home: HomePreferences,
+        ) = viewModelFactory {
+            initializer { HomeViewModel(library, repository, home) }
         }
     }
 }

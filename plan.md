@@ -28,7 +28,8 @@ GitHub under the MIT licence.
 | Rewatch | **Not implemented now.** Schema stays rewatch-friendly so it can be added without migration pain. |
 | Backup & Restore | **Built (batches 5–7).** Versioned JSON export/import, CSV export/import, SAF folder for daily auto backups, Watchloom import. |
 | Notifications | **Not built.** Settings shows a "Notifications" card with a disabled placeholder. |
-| Lists | **Built (batch 6).** Create/rename/recolour/delete, add from a detail page, per-title ordering, part of backup. |
+| Lists | **Built (batch 6).** Create/rename/recolour/delete, add from a detail page, press-and-hold reorder, per-title ordering, part of backup. |
+| Home layout | **Built (batch 8).** Sections reorder and hide in Settings; tapping a section title folds it; stored in DataStore and included in backups. |
 | Import | Watchloom and MiruDex CSV built; TV Time GDPR is not planned. |
 | Google Drive | Built in batch 5 as SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
 | TMDB key | User-supplied in Settings. Dev key for local testing is a **v3 api key** at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt`. Never commit it, never hardcode it in release, never echo it. |
@@ -36,8 +37,10 @@ GitHub under the MIT licence.
 
 ## Scope
 
-### Now (batches 0–7)
+### Now (batches 0–8)
 - Home page with rails, hero, search, detail, add/remove watchlist, mark watched, undo.
+- Configurable Home: sections reorder and hide in Settings, tap a section title to fold it, and the
+  layout survives restarts and backups.
 - Local Room catalog for tracked titles so the app works offline after the first fetch.
 - TMDB key management, search, trending, discover rows, where-to-watch, cast.
 - Simple episode tracking: watched/unwatched, next episode, mark season, mark all before.
@@ -259,6 +262,8 @@ Deliberately simple and derived, not a state machine:
 - Empty states: no key → "Add your TMDB key" card → Settings; no titles → "Find something to watch"
   with trending; offline with cache → local rails only, small offline chip.
 - Watchlist sort/filter sheet: recently watched, date added, alphabetical; All/TV/Movies; status.
+- Rails 2–9 are ordered by `HomePreferences` and can be hidden; a section title with a chevron folds
+  the rail and the folded state is saved. The hero and the empty-library prompt stay fixed.
 
 ### Search surface
 
@@ -272,9 +277,9 @@ quick "＋" to add without opening detail.
 Pushed screen. Full-bleed backdrop + gradient, back button, title logo or text, metadata row
 (year · seasons/runtime · rating), primary action ("Mark S1 E1 watched" / "Mark watched"), watchlist
 toggle, overflow (mark season, mark all before, remove, refresh metadata). Overview, genre pills,
-cast, where-to-watch. Seasons dropdown + episode list: still, number, title, runtime, air date,
-watched check. Long-press an episode → mark through here. Movies: runtime, release date, director,
-cast.
+cast, where-to-watch (streaming providers only; no rent/buy rows and no labels). Seasons dropdown +
+episode list: still, number, title, runtime, air date, watched check. Long-press an episode → mark
+through here. Movies: runtime, release date, director, cast.
 
 ### Settings
 
@@ -282,15 +287,16 @@ Pushed, grouped cards:
 
 1. **TMDB** — key (masked, show/hide, Test), get-a-key link, language, region, attribution.
 2. **Appearance** — accent swatches + hue slider, applied immediately, with a live preview card.
-3. **Backup & Restore** — Export backup, Import backup (MiruDex or Watchloom, preview first),
+3. **Home** — Home layout: reorder the rails with arrows, switch each one on or off, reset to default.
+4. **Backup & Restore** — Export backup, Import backup (MiruDex or Watchloom, preview first),
    Backup folder (SAF tree, e.g. a Google Drive folder), Restore latest, Automatic backup
    (daily, keeps 10), Back up now, Last backup.
-4. **Notifications** — card present, disabled: "New episode reminders".
-5. **Data** — cache size, clear image cache, clear cached metadata, clear all data (destructive
+5. **Notifications** — card present, disabled: "New episode reminders".
+6. **Data** — cache size, clear image cache, clear cached metadata, clear all data (destructive
    confirm).
-6. **Stats** — push a Stats screen.
-7. **About** — version, MIT licence, TMDB attribution + logo, open-source licences, "All your data
-   stays on this phone. MiruDex has no accounts and talks only to TMDB."
+7. **Stats** — push a Stats screen.
+8. **About** — version, MIT licence, open-source licences. TMDB attribution lives on the Licences
+   screen only.
 
 ### Stats
 
@@ -302,10 +308,12 @@ from `watch_event`. One screen, Canvas bars, no chart library.
 Reached from the bookmarks icon in the Home top bar and the Home **My Lists** rail. The Lists screen
 is a 2-column grid of cover cards (2×2 poster collage, or a tinted icon when a list has no cached
 posters), each with a three-dot menu for Rename, Colour and Delete; a `＋` in the header creates one.
-List detail is a poster grid with a per-title menu (Move up / Move down / Remove from list) and the
-same header menu; order is saved automatically. A title's detail page has an **Add to list** button
-(labelled **In N lists** once a member) opening a bottom sheet of instant toggles plus an inline
-"New list". Names are unique per phone, case-insensitively; blank or duplicate names are rejected.
+Press and hold a list (or use the overflow's **Reorder lists**) to open the reorder dialog; the order
+is the same one Home's **My Lists** rail shows. List detail is a poster grid with a per-title menu
+(Move up / Move down / Remove from list) and the same header menu; order is saved automatically. A
+title's detail page has an **Add to list** button (labelled **In N lists** once a member) opening a
+bottom sheet of instant toggles plus an inline "New list". Names are unique per phone,
+case-insensitively; blank or duplicate names are rejected.
 List colours are independent of the app accent. Lists and their items are user data: they survive
 "clear cached details", are included in backups, and are only removed by "clear all data" or by
 deleting the list. Watchloom list-only entries get a minimal placeholder title so the screen has a
@@ -546,6 +554,27 @@ gained `exportCsv`, `parseCsv`, `previewCsv` and `importCsv`; the shared import 
 source. 87 tests, all green (7 CSV codec tests); verified on `fluxtest`: export to Download (762 B,
 4 titles, 5 episodes, Weekend list) → import preview ("Import this CSV?", 4 titles · 5 episodes ·
 1 list) → Merge reported "Restored 4 titles." TV Time GDPR import was dropped at the user's request.
+
+### Batch 8 — Home layout, list reorder, quieter copy
+1. Settings gets a Home layout screen: reorder the Home sections with arrows and switch each off.
+2. Tapping a section title on Home folds that rail; order, visibility and folds are remembered.
+3. Detail's "Where to watch" lists streaming providers only — no Rent, no Buy, no "Stream" label.
+4. Lists reorder by press-and-hold, and Home's My Lists rail follows the same order.
+5. Strip the privacy/attribution footers from Home, Lists, Detail, Stats and Settings; TMDB
+   attribution stays on the Licences screen.
+
+**Shipped (2026-12-07):** `HomeSection` and `HomeLayout` in `:core:model` define the order, the
+hidden set and the folded set, dropping unknown or duplicate ids and appending new sections.
+`HomePreferences` stores all three in DataStore. Home renders the saved order, gives each titled rail
+a chevron that folds it, and Settings gained **Home → Home layout** with arrows, switches and
+**Reset to default**. `ListDao.listsOrdered` + `setListSort` and `ListRepository.moveList` back the
+**Reorder lists** dialog, opened by long-press or the overflow. The JSON backup carries the layout in
+`BackupSettings`, and blank fields in older backups leave it untouched. Removed: rail subtitles
+("Collections you made", "N waiting"), the Home and Lists privacy footers, "Metadata provided by
+TMDB", the JustWatch line, the Stats footer, "Watched on this phone", and the account/cloud wording
+in Settings. 93 tests, all green. Verified on `fluxtest`: reorder and hide on Home, fold a rail, list
+reorder showing on both Lists and Home, a streaming-only Where to watch on *Dune: Part Two*, and the
+layout surviving a force-stop.
 
 ### Dropped
 - Rewatch, local airing reminders and the calendar view were dropped at the user's request.

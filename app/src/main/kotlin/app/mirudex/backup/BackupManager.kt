@@ -3,6 +3,7 @@ package app.mirudex.backup
 import android.content.Context
 import android.net.Uri
 import app.mirudex.data.BackupPreferences
+import app.mirudex.data.HomePreferences
 import app.mirudex.data.LibraryRepository
 import app.mirudex.data.ThemePreferences
 import app.mirudex.data.TmdbRepository
@@ -14,6 +15,7 @@ import app.mirudex.data.backup.RestoreMode
 import app.mirudex.data.backup.RestoreOutcome
 import app.mirudex.data.backup.WatchloomParse
 import app.mirudex.model.AccentPref
+import app.mirudex.model.encodeHomeSections
 import kotlinx.coroutines.flow.first
 
 /** The file's first line of defence: what the picker gave us before anything is written. */
@@ -33,6 +35,7 @@ class BackupManager(
     private val library: LibraryRepository,
     private val tmdb: TmdbRepository,
     private val theme: ThemePreferences,
+    private val home: HomePreferences,
     private val prefs: BackupPreferences,
 ) {
 
@@ -42,12 +45,16 @@ class BackupManager(
 
     suspend fun exportText(): String {
         val appearance = theme.prefs.first()
+        val layout = home.layout.first()
         return library.backup.export(
             BackupSettings(
                 language = tmdb.language.first(),
                 region = tmdb.region.first(),
                 accent = appearance.accent.name,
                 customAccent = appearance.customAccent,
+                homeOrder = encodeHomeSections(layout.order),
+                homeHidden = encodeHomeSections(layout.hidden),
+                homeCollapsed = encodeHomeSections(layout.collapsed),
             ),
         )
     }
@@ -111,6 +118,9 @@ class BackupManager(
         runCatching { tmdb.setRegion(settings.region) }
         AccentPref.entries.firstOrNull { it.name == settings.accent }?.let { theme.setAccent(it) }
         if (settings.customAccent != 0L) theme.setCustomAccent(settings.customAccent)
+        runCatching {
+            home.restore(settings.homeOrder, settings.homeHidden, settings.homeCollapsed)
+        }
     }
 
     // --- Folder and automatic backups ---------------------------------------------

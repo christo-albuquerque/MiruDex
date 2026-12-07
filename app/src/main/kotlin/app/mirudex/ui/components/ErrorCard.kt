@@ -53,7 +53,7 @@ fun ErrorCard(
         LoadError.NoKey -> {
             icon = Icons.Rounded.Key
             title = "Add your TMDB key"
-            body = "Search needs a key from themoviedb.org. It is stored encrypted on this phone."
+            body = "Search needs a key from themoviedb.org."
             needsSettings = true
         }
 

@@ -99,14 +99,6 @@ fun StatsScreen(
                 item { WeekChartCard(data.week) }
                 item { TotalsCard(data) }
                 if (data.isEmpty) item { EmptyStatsCard(onBrowse) }
-                item {
-                    Text(
-                        text = "Counts every episode and film you mark watched. Nothing leaves this phone.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
-                    )
-                }
             }
         }
     }

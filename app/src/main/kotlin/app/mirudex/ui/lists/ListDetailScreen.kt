@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -177,15 +176,6 @@ fun ListDetailScreen(
                             onOpen = { onOpenDetail(entry.mediaType, entry.tmdbId) },
                             onMove = { delta -> viewModel.move(entry, delta) },
                             onRemove = { viewModel.remove(entry) },
-                        )
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = "Order is saved automatically. Open any poster to see the title, " +
-                                "or use its menu to move it or take it out of the list.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                            modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
                         )
                     }
                 }
