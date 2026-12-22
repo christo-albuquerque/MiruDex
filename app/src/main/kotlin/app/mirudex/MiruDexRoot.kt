@@ -38,6 +38,7 @@ import app.mirudex.ui.settings.SettingsScreen
 import app.mirudex.ui.settings.SettingsViewModel
 import app.mirudex.ui.stats.StatsScreen
 import app.mirudex.ui.stats.StatsViewModel
+import app.mirudex.update.UpdatePromptDialog
 
 /** The whole navigation model: a small stack, no route graph. */
 sealed interface Screen {
@@ -146,6 +147,7 @@ fun MiruDexRoot(
                         tmdbState = tmdbState,
                         dataState = dataState,
                         backupState = backupState,
+                        updater = container.updater,
                         debugBuild = BuildConfig.DEBUG,
                         onSaveKey = settingsViewModel::saveKey,
                         onClearKey = settingsViewModel::clearKey,
@@ -250,6 +252,8 @@ fun MiruDexRoot(
                 onOpenSettings = { stack.add(Screen.Settings) },
             )
         }
+
+        UpdatePromptDialog(container.updater)
     }
 }
 

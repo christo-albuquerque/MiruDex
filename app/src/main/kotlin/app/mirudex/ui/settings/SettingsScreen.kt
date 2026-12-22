@@ -83,6 +83,8 @@ import app.mirudex.ui.components.SoonChip
 import app.mirudex.ui.theme.LocalMiruColors
 import app.mirudex.ui.theme.customAccentFromHue
 import app.mirudex.ui.theme.hueOf
+import app.mirudex.update.Updater
+import app.mirudex.update.UpdatesCard
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -96,6 +98,7 @@ fun SettingsScreen(
     tmdbState: TmdbSettingsState,
     dataState: DataSettingsState,
     backupState: BackupState,
+    updater: Updater,
     debugBuild: Boolean,
     onSaveKey: (String) -> Unit,
     onClearKey: () -> Unit,
@@ -245,6 +248,9 @@ fun SettingsScreen(
                         onBackupNow = onBackupNow,
                     )
                 }
+
+                item { SectionLabel("Updates", Modifier.padding(top = 14.dp)) }
+                item { UpdatesCard(updater) }
 
                 item { SectionLabel("Notifications", Modifier.padding(top = 14.dp)) }
                 item { NotificationsCard() }

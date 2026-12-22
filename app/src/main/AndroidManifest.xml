@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- TMDB is the only network dependency; user data never leaves the device. -->
+    <!-- TMDB for metadata and artwork, and GitHub for the self-updater. User data never leaves the
+         device. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets the in-app updater install a downloaded release APK over this app. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- No cloud backup and no device-transfer of the library: the user decides what leaves the
-         phone through an explicit export once that exists. -->
+         phone through an explicit export. -->
     <application
         android:name=".MiruDexApp"
         android:allowBackup="false"
@@ -28,5 +31,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Result of installing an in-app update (update/ApkInstaller.kt). -->
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="false" />
     </application>
 </manifest>

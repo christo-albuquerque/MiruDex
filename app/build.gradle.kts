@@ -16,6 +16,18 @@ val tmdbDevKey = localProperties.getProperty("tmdb.devKey").orEmpty()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
+// Every commit on main is a release, so the commit count is the versionCode (CI tags the release
+// "build-<code>" and the in-app updater compares against it). versionName is bumped by hand.
+val gitCommitCount: Int = runCatching {
+    providers.exec { commandLine("git", "rev-list", "--count", "HEAD"); isIgnoreExitValue = true }
+        .standardOutput.asText.get().trim().toInt()
+}.getOrDefault(1)
+
+// Local release key (keystore/ is git-ignored). Falls back to the debug key if it is missing.
+val keyProps = rootProject.file("keystore/keystore.properties").takeIf { it.isFile }?.let { f ->
+    Properties().apply { f.inputStream().use { load(it) } }
+}
+
 android {
     namespace = "app.mirudex"
     compileSdk = 36
@@ -24,8 +36,19 @@ android {
         applicationId = "app.mirudex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = gitCommitCount
+        versionName = "1.0.0"
+        // Public repo the in-app updater pulls releases from; no account or token is needed.
+        buildConfigField("String", "UPDATE_REPO", "\"christo-albuquerque/MiruDex\"")
+    }
+
+    signingConfigs {
+        if (keyProps != null) create("release") {
+            storeFile = rootProject.file("keystore/" + keyProps.getProperty("storeFile"))
+            storePassword = keyProps.getProperty("storePassword")
+            keyAlias = keyProps.getProperty("keyAlias")
+            keyPassword = keyProps.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
@@ -39,6 +62,7 @@ android {
             isShrinkResources = true
             buildConfigField("String", "TMDB_DEV_KEY", "\"\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -67,6 +91,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
@@ -83,4 +108,5 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
 }

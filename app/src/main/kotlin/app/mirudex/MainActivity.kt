@@ -48,4 +48,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        (application as MiruDexApp).container.updater.maybeAutoCheck()
+    }
 }

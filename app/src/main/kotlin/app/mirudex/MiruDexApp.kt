@@ -14,6 +14,8 @@ import app.mirudex.data.TmdbPreferences
 import app.mirudex.data.TmdbRepository
 import app.mirudex.storage.StorageRepository
 import app.mirudex.tmdb.TmdbClient
+import app.mirudex.update.UpdateSettings
+import app.mirudex.update.Updater
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -53,6 +55,8 @@ class AppContainer(context: Context) {
     val libraryRepository = LibraryRepository(tmdbRepository, library)
 
     val storageRepository = StorageRepository(context.applicationContext, libraryRepository)
+
+    val updater = Updater(context.applicationContext, UpdateSettings(context.applicationContext))
 
     val backupManager = BackupManager(
         context = context.applicationContext,

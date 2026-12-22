@@ -10,9 +10,10 @@ GitHub under the MIT licence.
 - Android only, `minSdk 26`, `targetSdk`/`compileSdk 36`
 - Licence: **MIT**, copyright © 2026 Christopher Albuquerque
 - Status: batch 0 (scaffold, theme engine, shell) built 2026-12-01; batch 1 (TMDB client, key,
-  search, detail) built 2026-12-02; batches 2–5 through 2026-12-06; batch 6 (Custom Lists)
+  search, detail) built 2026-12-02; batches 2-5 through 2026-12-06; batch 6 (Custom Lists)
   built 2026-12-06; batch 7 (CSV) and batch 8 (Home layout) built 2026-12-07; batch 9 (drag
-  reordering, canon MCU list) built 2026-12-07.
+  reordering, canon MCU list) built 2026-12-07; batch 10 (bottom-sheet detail, statuses) built
+  2026-12-22; batch 11 (public release, in-app updates) built 2026-12-22.
 
 ## Decisions
 
@@ -33,12 +34,13 @@ GitHub under the MIT licence.
 | Home layout | **Built (batch 8).** Sections reorder and hide in Settings; tapping a section title folds it; stored in DataStore and included in backups. |
 | Import | Watchloom and MiruDex CSV built; TV Time GDPR is not planned. |
 | Google Drive | Built in batch 5 as SAF folder sync (system folder picker → Google Drive folder). Not OAuth. |
-| TMDB key | User-supplied in Settings. Dev key for local testing is a **v3 api key** at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt`. Never commit it, never hardcode it in release, never echo it. |
-| Distribution | Sideloaded debug/release APK over wireless ADB. No Play Store. |
+| TMDB key | User-supplied in Settings. A developer key for local testing lives only in `local.properties` (git-ignored) and reaches the debug build alone. Never commit it, never hardcode it in release, never echo it. |
+| Distribution | Public GitHub repo, signed release APK published by CI on every push to `main`, and sideloaded debug/release APKs over wireless ADB. No Play Store. |
+| Updates | **Built (batch 11).** In-app updater reads the latest public GitHub release, verifies the SHA-256 digest and signing certificate, and installs it over the release app. No token, no account. |
 
 ## Scope
 
-### Now (batches 0–9)
+### Now (batches 0-11)
 - Home page with rails, hero, search, detail, add/remove watchlist, mark watched, undo.
 - Configurable Home: sections reorder and hide in Settings, tap a section title to fold it, and the
   layout survives restarts and backups.
@@ -51,10 +53,11 @@ GitHub under the MIT licence.
 - Custom Lists: create, rename, recolour, delete, add from detail, press-and-hold drag to reorder
   the lists and the titles inside one, included in backup.
 - CSV export/import of the whole library for spreadsheets and other apps.
+- In-app updates from public GitHub releases, with automatic checks while the app is open.
 
 ### Later
 - Rewatch (optional), local airing reminders, calendar view, light theme.
-- Baseline profile + macrobenchmark, release CI, in-app updater (optional).
+- Baseline profile + macrobenchmark.
 
 ### Never
 Firebase anything, social features, comments, server recommendations, web app, iOS, multi-user,
@@ -637,18 +640,40 @@ five fixed colours, tapping adds as Plan to watch and removing, and The Quiet Co
 leaves Continue Watching and appears under Pick it back up. Debug APK installed with `-r` on the
 phone (data preserved).
 
+### Batch 11 - Public repo and in-app updates
+1. Publish the repository publicly under MIT, with a README that describes the finished app and
+   how to build it.
+2. Every push to `main` builds, tests, signs and publishes a GitHub release tagged
+   `build-<commit count>`; `versionCode` is that same count.
+3. Add **Settings -> Updates**: check now, automatic checks while the app is open (every launch,
+   daily or weekly), and optional automatic install. A prompt appears when an automatic check finds
+   a newer build.
+4. Download the release APK from GitHub, verify its SHA-256 digest and signing certificate, then
+   install it with the PackageInstaller session API. No token is needed because the repo is public.
+5. Keep the debug and release packages separate, and keep the signing key out of the repo.
+
+**Shipped (2026-12-22):** `GitHubReleases` reads `releases/latest` anonymously, parses
+`build-<code>` and the APK asset, downloads it with progress and checks GitHub's `sha256:` digest.
+`Updater` + `UpdateSettings` store auto-check, frequency, auto-install and the last check in
+DataStore; `ApkInstaller` verifies the package name, a higher version code and the same signing
+certificate before committing a PackageInstaller session. `UpdatesCard` and `UpdatePromptDialog`
+add the Settings section and the foreground prompt; `MainActivity.onStart` starts an automatic
+check. `.github/workflows/release.yml` signs with repo secrets and publishes the APK; the old
+`android.yml` now runs on pull requests only. 105 tests, all green. `versionCode` is the commit
+count, `versionName` starts at 1.0.0.
+
 ### Dropped
 - Rewatch, local airing reminders and the calendar view were dropped at the user's request.
-- Baseline profile, macrobenchmark, release CI and the updater were dropped at the user's request.
 - TV Time GDPR import was dropped; CSV is the portable interchange format.
 
 
 ## Secrets
 
-- The dev TMDB key lives only at `D:\Projects\TV-TIME-SelfHosted\claude\cache\tmdb-key.txt` and, at
-  runtime, in the app's encrypted prefs. It may be copied into `D:\Projects\MiruDex\local.properties`
-  (git-ignored) for the debug build. It must never appear in source, tests, fixtures, docs, commits,
-  screenshots or logs.
+- The developer TMDB key lives only in `local.properties` (git-ignored) for the debug build, and at
+  runtime in the app's encrypted prefs. It must never appear in source, tests, fixtures, docs,
+  commits, screenshots or logs. Release builds compile with an empty key; users bring their own.
+- The release signing key lives in `keystore/` (git-ignored) locally and in the
+  `KEYSTORE_BASE64` / `KEYSTORE_PROPERTIES` GitHub Actions secrets. It is never committed.
 - Public repo: assume every push is public. Re-read the diff before pushing.
 - No analytics, no crash reporting, no request-URL logging (v3 keys are in the URL).
 

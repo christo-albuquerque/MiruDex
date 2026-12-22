@@ -1,0 +1,75 @@
+name: Release
+
+# Every push to main builds, tests, signs and publishes a release. The tag is "build-<versionCode>"
+# (versionCode = commit count), which the in-app updater reads. No token is needed in the app:
+# MiruDex is public and the updater only reads the latest release over the anonymous GitHub API.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history: versionCode is the commit count
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PROPERTIES" ]; then
+            echo "::error::KEYSTORE_BASE64 / KEYSTORE_PROPERTIES secrets are missing; a release must be signed with the real key."
+            exit 1
+          fi
+          mkdir -p keystore
+          echo "$KEYSTORE_BASE64" | base64 -d > keystore/release.jks
+          printf '%s\n' "$KEYSTORE_PROPERTIES" > keystore/keystore.properties
+
+      - name: Test and build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon test :app:assembleRelease
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CODE=$(git rev-list --count HEAD)
+          NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          TAG="build-$CODE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            exit 0
+          fi
+          APK="MiruDex-$NAME-$CODE.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          PREV=$(git tag --list 'build-*' --sort=-v:refname | head -1)
+          {
+            echo "MiruDex $NAME, build $CODE"
+            echo
+            if [ -n "$PREV" ]; then git log --no-merges --format='- %s' "$PREV..HEAD"; else git log --no-merges --format='- %s' -20; fi
+          } > notes.md
+          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "MiruDex $NAME ($CODE)" --notes-file notes.md
+
+      - name: Remove signing key
+        if: always()
+        run: rm -rf keystore
