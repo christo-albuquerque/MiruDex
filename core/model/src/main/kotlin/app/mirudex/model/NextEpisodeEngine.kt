@@ -75,23 +75,25 @@ object NextEpisodeEngine {
 object TrackingRules {
 
     /**
-     * Recomputes the status after a mark or unmark.
+     * Recomputes the status after a mark or unmark. A mark is the one action that overrides a
+     * status the user picked by hand, which is what keeps Paused/Stopped from swallowing new
+     * progress.
      *
-     * - A manually paused title stays paused; resume/stop is an explicit user action elsewhere.
      * - Anything watched with nothing left to watch becomes [WatchStatus.COMPLETED].
      * - Anything watched becomes [WatchStatus.WATCHING].
      * - Otherwise the title is back on the plan to watch.
      */
-    fun statusAfterProgress(
-        current: WatchStatus,
-        anyWatched: Boolean,
-        next: Episode?,
-    ): WatchStatus {
-        if (current == WatchStatus.PAUSED) return WatchStatus.PAUSED
-        return when {
-            anyWatched && next == null -> WatchStatus.COMPLETED
-            anyWatched -> WatchStatus.WATCHING
-            else -> WatchStatus.PLAN_TO_WATCH
-        }
+    fun statusAfterProgress(anyWatched: Boolean, next: Episode?): WatchStatus = when {
+        anyWatched && next == null -> WatchStatus.COMPLETED
+        anyWatched -> WatchStatus.WATCHING
+        else -> WatchStatus.PLAN_TO_WATCH
     }
+
+    /**
+     * A metadata refresh only ever revives a finished show. Every other status is the user's
+     * choice and survives, so a Paused, Stopped, Planned or hand-completed title is not rewritten
+     * just because cached seasons arrived.
+     */
+    fun statusAfterRefresh(current: WatchStatus, next: Episode?): WatchStatus =
+        if (current == WatchStatus.COMPLETED && next != null) WatchStatus.WATCHING else current
 }

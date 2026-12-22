@@ -191,6 +191,7 @@ object CsvCodec {
         "watching", "rewatching" -> WatchStatus.WATCHING
         "plan_to_watch", "planned", "watchlist" -> WatchStatus.PLAN_TO_WATCH
         "paused", "on_hold" -> WatchStatus.PAUSED
+        "stopped", "dropped" -> WatchStatus.STOPPED
         "completed", "complete", "watched" -> WatchStatus.COMPLETED
         else -> runCatching { WatchStatus.valueOf(raw.trim().uppercase()) }
             .getOrDefault(WatchStatus.PLAN_TO_WATCH)

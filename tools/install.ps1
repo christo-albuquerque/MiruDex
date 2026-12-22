@@ -17,7 +17,7 @@ if (-not (Test-Path $apk)) { throw "Build first: .\tools\build.ps1 :app:assemble
 if (-not $env:ANDROID_SERIAL) {
     $serial = & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match '\tdevice$' } |
         ForEach-Object { ($_ -split '\t')[0] } | Select-Object -First 1
-    if (-not $serial) { throw 'No device connected. Run .\tools\connect.ps1, or start the fluxtest emulator.' }
+    if (-not $serial) { throw 'No device connected. Run .\tools\connect.ps1, or start the Braindance emulator.' }
     $env:ANDROID_SERIAL = $serial
 }
 

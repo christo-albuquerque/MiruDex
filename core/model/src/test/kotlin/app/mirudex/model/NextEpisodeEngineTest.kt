@@ -157,7 +157,7 @@ class NextEpisodeEngineTest {
     fun `status becomes completed when everything aired is watched`() {
         assertEquals(
             WatchStatus.COMPLETED,
-            TrackingRules.statusAfterProgress(WatchStatus.WATCHING, anyWatched = true, next = null),
+            TrackingRules.statusAfterProgress(anyWatched = true, next = null),
         )
     }
 
@@ -165,11 +165,7 @@ class NextEpisodeEngineTest {
     fun `status becomes watching once something is watched`() {
         assertEquals(
             WatchStatus.WATCHING,
-            TrackingRules.statusAfterProgress(
-                WatchStatus.PLAN_TO_WATCH,
-                anyWatched = true,
-                next = ep(1, 2),
-            ),
+            TrackingRules.statusAfterProgress(anyWatched = true, next = ep(1, 2)),
         )
     }
 
@@ -177,35 +173,38 @@ class NextEpisodeEngineTest {
     fun `status returns to plan when nothing is watched`() {
         assertEquals(
             WatchStatus.PLAN_TO_WATCH,
-            TrackingRules.statusAfterProgress(
-                WatchStatus.WATCHING,
-                anyWatched = false,
-                next = ep(1, 1),
-            ),
+            TrackingRules.statusAfterProgress(anyWatched = false, next = ep(1, 1)),
         )
     }
 
     @Test
-    fun `paused stays paused through recompute`() {
-        assertEquals(
-            WatchStatus.PAUSED,
-            TrackingRules.statusAfterProgress(
-                WatchStatus.PAUSED,
-                anyWatched = true,
-                next = ep(1, 2),
-            ),
-        )
-    }
-
-    @Test
-    fun `a completed show with a new episode becomes watching again`() {
+    fun `a mark overrides a paused or stopped status`() {
         assertEquals(
             WatchStatus.WATCHING,
-            TrackingRules.statusAfterProgress(
-                WatchStatus.COMPLETED,
-                anyWatched = true,
-                next = ep(2, 1),
-            ),
+            TrackingRules.statusAfterProgress(anyWatched = true, next = ep(1, 2)),
+        )
+        assertEquals(
+            WatchStatus.COMPLETED,
+            TrackingRules.statusAfterProgress(anyWatched = true, next = null),
+        )
+    }
+
+    @Test
+    fun `a refresh keeps every manual status except reviving a finished show`() {
+        val next = ep(2, 1)
+        assertEquals(WatchStatus.PAUSED, TrackingRules.statusAfterRefresh(WatchStatus.PAUSED, next))
+        assertEquals(WatchStatus.STOPPED, TrackingRules.statusAfterRefresh(WatchStatus.STOPPED, next))
+        assertEquals(
+            WatchStatus.PLAN_TO_WATCH,
+            TrackingRules.statusAfterRefresh(WatchStatus.PLAN_TO_WATCH, next),
+        )
+        assertEquals(
+            WatchStatus.COMPLETED,
+            TrackingRules.statusAfterRefresh(WatchStatus.COMPLETED, next = null),
+        )
+        assertEquals(
+            WatchStatus.WATCHING,
+            TrackingRules.statusAfterRefresh(WatchStatus.COMPLETED, next),
         )
     }
 }

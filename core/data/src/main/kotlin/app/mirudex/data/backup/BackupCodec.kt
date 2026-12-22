@@ -222,6 +222,7 @@ object BackupCodec {
         "watching", "rewatching" -> WatchStatus.WATCHING
         "plan_to_watch" -> WatchStatus.PLAN_TO_WATCH
         "paused", "paused_rewatch" -> WatchStatus.PAUSED
+        "stopped", "dropped" -> WatchStatus.STOPPED
         "completed" -> WatchStatus.COMPLETED
         // No status means the export left progress out; do not claim the user is watching it.
         else -> WatchStatus.PLAN_TO_WATCH

@@ -4,8 +4,14 @@ package app.mirudex.model
  * One rail on Home that the user can move, hide, or fold away. The hero and the empty-library
  * prompt are fixed; everything below them is a section.
  */
-enum class HomeSection(val id: String, val label: String) {
+enum class HomeSection(
+    val id: String,
+    val label: String,
+    /** Default neighbour a section added later should slot in behind when it is missing. */
+    val after: HomeSection? = null,
+) {
     CONTINUE_WATCHING("continue", "Continue Watching"),
+    PICK_IT_BACK_UP("resume", "Pick it back up", after = CONTINUE_WATCHING),
     UP_NEXT("upnext", "Up Next"),
     WATCHLIST("watchlist", "My Watchlist"),
     LISTS("lists", "My Lists"),
@@ -20,15 +26,26 @@ enum class HomeSection(val id: String, val label: String) {
         fun fromId(id: String?): HomeSection? = entries.firstOrNull { it.id == id }
 
         /**
-         * Parses a stored order. Unknown and repeated ids are dropped, and sections added in a
-         * later build are appended in their default place instead of vanishing.
+         * Parses a stored order. Unknown and repeated ids are dropped. A section added in a later
+         * build is appended, except one with an [after] anchor: that slots in right behind its
+         * neighbour so a new rail lands where it was designed to sit for existing users too.
          */
         fun orderFrom(raw: String?): List<HomeSection> {
             val parsed = raw.orEmpty()
                 .split(',')
                 .mapNotNull(::fromId)
                 .distinct()
-            return parsed + entries.filterNot { it in parsed }
+            val result = parsed.toMutableList()
+            entries.forEach { section ->
+                if (section in result) return@forEach
+                val anchor = section.after?.takeIf { it in parsed }
+                if (anchor != null) {
+                    result.add(result.indexOf(anchor) + 1, section)
+                } else {
+                    result.add(section)
+                }
+            }
+            return result
         }
 
         fun setFrom(raw: String?): Set<HomeSection> =

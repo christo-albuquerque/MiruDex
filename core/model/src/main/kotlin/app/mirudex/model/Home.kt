@@ -68,6 +68,8 @@ data class HomeFeed(
     /** Every tracked title, whatever its status; the source for counts and the hero fallback. */
     val library: List<HomeCard> = emptyList(),
     val continueWatching: List<HomeCard> = emptyList(),
+    /** Shows the user paused by hand, ready to be resumed. */
+    val pickItBackUp: List<HomeCard> = emptyList(),
     val upNext: List<HomeCard> = emptyList(),
     val watchlist: List<HomeCard> = emptyList(),
     val airingThisWeek: List<HomeCard> = emptyList(),

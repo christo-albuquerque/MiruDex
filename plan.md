@@ -377,7 +377,7 @@ tools/install.ps1   # install -r --user 0, launch, optional screenshot
 
 - Build: `.\tools\build.ps1 test :app:assembleDebug`
 - Install + screenshot: `.\tools\install.ps1 -Shot .shots\batchN.png`
-- Phone: Galaxy S21 Ultra, wireless ADB. Emulator `fluxtest` (Pixel 6, API 36) for quick checks.
+- Phone: Galaxy S21 Ultra, wireless ADB. Emulator `Braindance` (Pixel 6, API 36) for quick checks.
 - Everything on D:. No new caches on C:.
 - Tests: `:core:model` (next-episode rules, image URLs), `:core:tmdb` (MockWebServer fixtures),
   `:core:data` (converter round trips; in-memory Room for keys/cascade/stats still to add).
@@ -605,6 +605,37 @@ and imported through the CSV path. 94 tests, all green. Verified on `fluxtest`: 
 another list's slot and the new order read back from Room, an item dragged within the MCU list and
 persisted, then dragged back to release order; Home's rail followed. The phone has the APK and
 `/sdcard/Download/mcu-canon.csv` ready; the import needs an unlocked screen.
+
+### Batch 10 - Bottom-sheet detail, status button, Pick it back up
+1. Detail opens as a rounded, scrollable bottom sheet over the current screen instead of a new
+   page; dragging down at the top or pressing Back dismisses it.
+2. The old watchlist dropdown becomes the status button itself: tap adds/removes the title, hold
+   opens a rounded status sheet (five statuses plus Remove). Statuses have fixed icons and colours
+   that ignore the app accent: Add to Watchlist (plus, grey), Plan to watch (clipboard, blue),
+   Watching (TV, yellow), Paused (pause, orange), Stopped (X, red), Completed (check, green).
+3. New titles default to Plan to watch. A mark overrides a manual status and moves the title to
+   Watching (or Completed for a film); metadata refreshes leave a manual status alone.
+4. List membership is drawn as wrapping chips with colour dots; a separate bookmark-and-pencil box
+   on the right opens the existing add/remove-from-lists sheet.
+5. Detail sections run Overview, Seasons, genre tags, Cast, Where to watch. Overview clamps to two
+   lines with Show more / Show less.
+6. Home gains a configurable **Pick it back up** section right after Continue Watching, shown only
+   when a show is paused. Continue Watching now includes any show with watched episodes, excludes
+   Paused/Stopped/Completed, and sorts by newest watched mark.
+7. CSV/JSON imports understand `stopped`/`dropped` as Stopped.
+
+**Shipped (2026-12-22):** `WatchStatus.STOPPED` added (stored by enum name, no Room migration);
+`TrackingRules` split into `statusAfterProgress` for marks/unmarks and `statusAfterRefresh` for
+metadata refresh. `MiruColors.statusColor` holds the fixed six-colour palette. `DetailScreen` is a
+`ModalBottomSheet` (close button, pull-down at top, contained list) with the hold-to-pick
+`StatusButton`, `StatusSheet`, wrapping list chips and the pencil box feeding `AddToListSheet`.
+Home's rail builder adds `pickItBackUp`, filters Paused/Stopped out of Continue Watching, and
+anchors the new `PICK_IT_BACK_UP` section behind Continue Watching in saved layouts. 97 tests, all
+green. Verified on `Braindance`: sheet open/scroll/pull-down dismiss over Home, Iron Man's clamped
+overview and Show more/less, list chips and add-to-list sheet, long-press status picker with all
+five fixed colours, tapping adds as Plan to watch and removing, and The Quiet Coast paused so it
+leaves Continue Watching and appears under Pick it back up. Debug APK installed with `-r` on the
+phone (data preserved).
 
 ### Dropped
 - Rewatch, local airing reminders and the calendar view were dropped at the user's request.

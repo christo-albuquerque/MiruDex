@@ -47,13 +47,29 @@ internal fun buildHomeFeed(
 ): HomeFeed {
     val cards = rows.map { it.toCard() }
 
+    // A title leaves Continue Watching when the user paused or stopped it, or finished it. It
+    // comes back as soon as a mark is made again, because a mark recomputes the status.
     val continueWatching = cards.filter { card ->
-        card.status == WatchStatus.WATCHING &&
-            card.watchedEpisodes > 0 &&
+        card.watchedEpisodes > 0 &&
             card.hasNext &&
             card.isNextAired(today) &&
-            card.progress < 1f
-    }.sortedByDescending { it.lastWatchedAt ?: 0L }
+            card.progress < 1f &&
+            card.status != WatchStatus.PAUSED &&
+            card.status != WatchStatus.STOPPED &&
+            card.status != WatchStatus.COMPLETED
+    }.sortedWith(
+        compareByDescending<HomeCard> { it.lastWatchedAt ?: 0L }
+            .thenByDescending { it.addedAt },
+    )
+
+    // Paused titles get their own rail instead of disappearing: the newest mark is still the best
+    // hint at what the user was in the middle of.
+    val pickItBackUp = cards
+        .filter { it.status == WatchStatus.PAUSED }
+        .sortedWith(
+            compareByDescending<HomeCard> { it.lastWatchedAt ?: 0L }
+                .thenByDescending { it.addedAt },
+        )
 
     // "Up Next" is the scheduled half: episodes that have not aired yet. The ready-to-watch half
     // is Continue Watching, so the same show never appears in both rails at once.
@@ -70,6 +86,7 @@ internal fun buildHomeFeed(
     val weekEnd = today.plusDays(7)
     val airingThisWeek = cards.filter { card ->
         card.status != WatchStatus.COMPLETED &&
+            card.status != WatchStatus.STOPPED &&
             card.hasNext &&
             card.airDate?.let { date -> !date.isBefore(today) && !date.isAfter(weekEnd) } == true
     }.sortedBy { it.nextAirDate }
@@ -77,6 +94,7 @@ internal fun buildHomeFeed(
     return HomeFeed(
         library = cards.sortedByDescending { it.addedAt },
         continueWatching = continueWatching,
+        pickItBackUp = pickItBackUp,
         upNext = upNext,
         watchlist = watchlist,
         airingThisWeek = airingThisWeek,

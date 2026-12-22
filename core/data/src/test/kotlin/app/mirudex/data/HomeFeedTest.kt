@@ -54,6 +54,51 @@ class HomeFeedTest {
     }
 
     @Test
+    fun `continue watching keeps only unfinished shows and pauses stay out`() {
+        val watching = row(id = 1, watched = 2, lastWatchedAt = 100L)
+        val paused = row(id = 2, status = WatchStatus.PAUSED, watched = 2, lastWatchedAt = 200L)
+        val stopped = row(id = 3, status = WatchStatus.STOPPED, watched = 2, lastWatchedAt = 300L)
+        val completed = row(id = 4, status = WatchStatus.COMPLETED, watched = 2, lastWatchedAt = 400L)
+        val plannedWithProgress = row(
+            id = 5,
+            status = WatchStatus.PLAN_TO_WATCH,
+            watched = 2,
+            lastWatchedAt = 500L,
+        )
+
+        val feed = buildHomeFeed(
+            listOf(watching, paused, stopped, completed, plannedWithProgress),
+            emptyList(),
+            today,
+        )
+
+        assertEquals(listOf(5, 1), feed.continueWatching.map { it.tmdbId })
+        assertEquals(listOf(2), feed.pickItBackUp.map { it.tmdbId })
+    }
+
+    @Test
+    fun `pick it back up lists paused shows by newest mark`() {
+        val older = row(id = 1, status = WatchStatus.PAUSED, watched = 1, lastWatchedAt = 100L)
+        val newer = row(id = 2, status = WatchStatus.PAUSED, watched = 4, lastWatchedAt = 500L)
+        val stopped = row(id = 3, status = WatchStatus.STOPPED, watched = 2, lastWatchedAt = 900L)
+
+        val feed = buildHomeFeed(listOf(older, newer, stopped), emptyList(), today)
+
+        assertEquals(listOf(2, 1), feed.pickItBackUp.map { it.tmdbId })
+        assertTrue(feed.continueWatching.isEmpty())
+    }
+
+    @Test
+    fun `stopped shows are kept out of airing this week`() {
+        val stopped = row(id = 1, status = WatchStatus.STOPPED, nextAirDate = "2026-12-07")
+        val watching = row(id = 2, nextAirDate = "2026-12-07")
+
+        val feed = buildHomeFeed(listOf(stopped, watching), emptyList(), today)
+
+        assertEquals(listOf(2), feed.airingThisWeek.map { it.tmdbId })
+    }
+
+    @Test
     fun `airing this week covers seven days and skips completed shows`() {
         val todayShow = row(id = 1, nextAirDate = "2026-12-05")
         val lastDay = row(id = 2, nextAirDate = "2026-12-12")

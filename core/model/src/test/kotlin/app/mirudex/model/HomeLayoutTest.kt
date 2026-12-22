@@ -28,7 +28,15 @@ class HomeLayoutTest {
     fun newSectionsAreAppendedWhenTheyAreNotInTheStoredOrder() {
         val old = listOf(HomeSection.CONTINUE_WATCHING, HomeSection.WATCHLIST)
         val order = HomeSection.orderFrom(encodeHomeSections(old))
-        assertEquals(old, order.take(2))
+        assertEquals(
+            listOf(
+                HomeSection.CONTINUE_WATCHING,
+                HomeSection.PICK_IT_BACK_UP,
+                HomeSection.WATCHLIST,
+            ),
+            order.take(3),
+        )
+        assertEquals(HomeSection.entries.size, order.size)
         assertTrue(order.containsAll(HomeSection.entries))
     }
 

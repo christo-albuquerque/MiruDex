@@ -188,6 +188,7 @@ fun HomeScreen(
                                         )
                                     } else {
                                         ContinueRail(
+                                            title = section.label,
                                             cards = state.feed.continueWatching,
                                             imageConfig = imageConfig,
                                             today = today,
@@ -200,6 +201,41 @@ fun HomeScreen(
                                                     seeAll = SeeAll.Local(
                                                         section.label,
                                                         state.feed.continueWatching,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeSection.PICK_IT_BACK_UP -> if (
+                                state.feed.pickItBackUp.isNotEmpty()
+                            ) {
+                                item(key = section.id) {
+                                    if (layout.isCollapsed(section)) {
+                                        RailHeader(
+                                            title = section.label,
+                                            collapsed = true,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                        )
+                                    } else {
+                                        ContinueRail(
+                                            title = section.label,
+                                            cards = state.feed.pickItBackUp,
+                                            imageConfig = imageConfig,
+                                            today = today,
+                                            pending = state.pending,
+                                            onOpenDetail = onOpenDetail,
+                                            onMark = viewModel::markNext,
+                                            onToggle = { viewModel.toggleCollapsed(section) },
+                                            onSeeAll = if (state.feed.pickItBackUp.size > 8) {
+                                                {
+                                                    seeAll = SeeAll.Local(
+                                                        section.label,
+                                                        state.feed.pickItBackUp,
                                                     )
                                                 }
                                             } else {
@@ -799,6 +835,7 @@ private fun LibraryHero(
 
 @Composable
 private fun ContinueRail(
+    title: String,
     cards: List<HomeCard>,
     imageConfig: ImageConfig?,
     today: LocalDate,
@@ -808,7 +845,7 @@ private fun ContinueRail(
     onToggle: () -> Unit,
     onSeeAll: (() -> Unit)?,
 ) {
-    RailHeader(title = "Continue Watching", onToggle = onToggle, onSeeAll = onSeeAll)
+    RailHeader(title = title, onToggle = onToggle, onSeeAll = onSeeAll)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1479,7 +1516,7 @@ private fun sortWatchlist(cards: List<HomeCard>, sort: WatchlistSort): List<Home
 
 private fun canMark(card: HomeCard, today: LocalDate): Boolean = when {
     card.isMovie -> !card.watchedMovie
-    card.status == WatchStatus.COMPLETED -> false
+    card.status == WatchStatus.COMPLETED || card.status == WatchStatus.STOPPED -> false
     else -> card.hasNext && card.isNextAired(today)
 }
 
@@ -1490,6 +1527,7 @@ private fun heroLabel(card: HomeCard, today: LocalDate): String = when {
     card.status == WatchStatus.WATCHING -> "UP NEXT"
     card.status == WatchStatus.PLAN_TO_WATCH -> "IN YOUR WATCHLIST"
     card.status == WatchStatus.PAUSED -> "PAUSED"
+    card.status == WatchStatus.STOPPED -> "STOPPED"
     else -> "COMPLETED"
 }
 

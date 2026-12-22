@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import app.mirudex.model.MiruThemePrefs
+import app.mirudex.model.WatchStatus
 
 /**
  * The app's palette. Components read only from here, never from constants, so a future light theme
@@ -34,6 +35,19 @@ data class MiruColors(
 
     /** Accent at low opacity, for badges and selected rows. */
     fun accentSoft(alpha: Float = 0.16f): Color = accent.copy(alpha = alpha)
+
+    /**
+     * Fixed status colours. They are deliberately independent of [accent] so changing the theme
+     * never recolours a status, and each hue stays readable on the dark page.
+     */
+    fun statusColor(status: WatchStatus?): Color = when (status) {
+        null -> Color(0xFF9AA0A6)
+        WatchStatus.PLAN_TO_WATCH -> Color(0xFF4C8DFF)
+        WatchStatus.WATCHING -> Color(0xFFE8C34A)
+        WatchStatus.PAUSED -> Color(0xFFF2994A)
+        WatchStatus.STOPPED -> Color(0xFFEB5757)
+        WatchStatus.COMPLETED -> Color(0xFF27AE60)
+    }
 }
 
 fun miruColors(prefs: MiruThemePrefs): MiruColors = miruColors(prefs.dark, accentColor(prefs))

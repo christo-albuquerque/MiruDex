@@ -104,12 +104,14 @@ class TrackingRepository internal constructor(
         }
     }
 
-    /** Manual status change from the detail screen. Progress still wins on the next mark. */
+    /**
+     * Manual status change from the detail screen. The choice sticks until the next mark/unmark or
+     * until the user picks another status; metadata refreshes leave it alone.
+     */
     suspend fun setStatus(mediaType: MediaType, tmdbId: Int, status: WatchStatus) {
         val ts = now()
         db.withTransaction {
             upsertTracked(mediaType, tmdbId, status, ts)
-            if (status != WatchStatus.COMPLETED) recomputeLocked(mediaType, tmdbId, ts)
         }
     }
 
@@ -141,7 +143,7 @@ class TrackingRepository internal constructor(
                     ),
                 )
             }
-            recomputeLocked(mediaType, tmdbId, ts)
+            recomputeLocked(mediaType, tmdbId, ts, deriveStatus = true)
         }
     }
 
@@ -156,7 +158,7 @@ class TrackingRepository internal constructor(
                 dao.deleteWatchedEpisode(mediaType, tmdbId, key.season, key.episode)
                 dao.deleteNewestEpisodeEvent(mediaType, tmdbId, key.season, key.episode)
             }
-            recomputeLocked(mediaType, tmdbId, ts)
+            recomputeLocked(mediaType, tmdbId, ts, deriveStatus = true)
         }
     }
 
@@ -189,7 +191,7 @@ class TrackingRepository internal constructor(
             ensureTracked(mediaType, tmdbId, ts)
             dao.insertWatchedMovie(WatchedMovieEntity(mediaType, tmdbId, ts))
             dao.insertEvent(WatchEventEntity(mediaType = mediaType, tmdbId = tmdbId, watchedAt = ts))
-            recomputeLocked(mediaType, tmdbId, ts)
+            recomputeLocked(mediaType, tmdbId, ts, deriveStatus = true)
         }
     }
 
@@ -198,7 +200,7 @@ class TrackingRepository internal constructor(
         db.withTransaction {
             dao.deleteWatchedMovie(mediaType, tmdbId)
             dao.deleteEventsForTitle(mediaType, tmdbId)
-            recomputeLocked(mediaType, tmdbId, ts)
+            recomputeLocked(mediaType, tmdbId, ts, deriveStatus = true)
         }
     }
 
@@ -215,19 +217,26 @@ class TrackingRepository internal constructor(
 
     /**
      * Recomputes the next pointer and status for a title from its cached episodes and watched set.
-     * Called after every mutation, and after a metadata refresh brings in new episodes.
+     * Called after metadata changes (new episodes, imported history) and, with [deriveStatus],
+     * after every mark/unmark; a plain refresh never overwrites a status the user chose.
      */
     suspend fun recompute(mediaType: MediaType, tmdbId: Int) {
         val ts = now()
-        db.withTransaction { recomputeLocked(mediaType, tmdbId, ts) }
+        db.withTransaction { recomputeLocked(mediaType, tmdbId, ts, deriveStatus = false) }
     }
 
-    private suspend fun recomputeLocked(mediaType: MediaType, tmdbId: Int, ts: Long) {
+    private suspend fun recomputeLocked(
+        mediaType: MediaType,
+        tmdbId: Int,
+        ts: Long,
+        deriveStatus: Boolean,
+    ) {
         val existing = dao.tracked(mediaType, tmdbId) ?: return
         val episodes = catalog.episodes(mediaType, tmdbId)
         val marks = dao.watchedEpisodes(mediaType, tmdbId)
         val keys = marks.map { EpisodeKey(it.seasonNumber, it.episodeNumber) }.toSet()
-        val movieWatched = dao.watchedMovie(mediaType, tmdbId) != null
+        val movieRow = dao.watchedMovie(mediaType, tmdbId)
+        val movieWatched = movieRow != null
         val anyWatched = keys.isNotEmpty() || movieWatched
 
         val next = if (episodes.isEmpty()) {
@@ -235,9 +244,15 @@ class TrackingRepository internal constructor(
         } else {
             NextEpisodeEngine.nextEpisode(episodes, keys, today())
         }
-        val status = TrackingRules.statusAfterProgress(existing.status, anyWatched, next)
+        val status = if (deriveStatus) {
+            TrackingRules.statusAfterProgress(anyWatched, next)
+        } else {
+            TrackingRules.statusAfterRefresh(existing.status, next)
+        }
 
-        val lastWatched = marks.maxOfOrNull { it.watchedAt } ?: if (movieWatched) ts else null
+        // The newest watched mark, not "now": a refresh must not shuffle a film to the front of
+        // Recently Watched or Continue Watching.
+        val lastWatched = marks.maxOfOrNull { it.watchedAt } ?: movieRow?.watchedAt
         dao.upsertTracked(
             existing.copy(
                 status = status,
@@ -287,7 +302,7 @@ class TrackingRepository internal constructor(
 
     private suspend fun ensureTracked(mediaType: MediaType, tmdbId: Int, ts: Long) {
         if (dao.tracked(mediaType, tmdbId) == null) {
-            upsertTracked(mediaType, tmdbId, WatchStatus.WATCHING, ts)
+            upsertTracked(mediaType, tmdbId, WatchStatus.PLAN_TO_WATCH, ts)
         }
     }
 }
