@@ -660,7 +660,8 @@ certificate before committing a PackageInstaller session. `UpdatesCard` and `Upd
 add the Settings section and the foreground prompt; `MainActivity.onStart` starts an automatic
 check. `.github/workflows/release.yml` signs with repo secrets and publishes the APK; the old
 `android.yml` now runs on pull requests only. 105 tests, all green. `versionCode` is the commit
-count, `versionName` starts at 1.0.0.
+count, `versionName` starts at 1.0.0. The first release, `build-12`, was published with its APK and
+GitHub's SHA-256 digest; on the emulator the installed build 12 reports "Up to date - 1.0.0 (12)".
 
 ### Dropped
 - Rewatch, local airing reminders and the calendar view were dropped at the user's request.
